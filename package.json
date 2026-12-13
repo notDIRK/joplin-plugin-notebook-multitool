@@ -1,7 +1,7 @@
 {
   "name": "joplin-plugin-notebook-multitool",
   "version": "0.1.0",
-  "description": "Notebook tree with an order, favorites and colors that sync to all your devices.",
+  "description": "Joplin plugin: notebook order, favorites and colors that sync to all your devices. Notebook tree with drag and drop.",
   "scripts": {
     "dist": "webpack --env joplin-plugin-config=buildMain && webpack --env joplin-plugin-config=buildExtraScripts && webpack --env joplin-plugin-config=createArchive",
     "prepare": "npm run dist",
@@ -21,13 +21,15 @@
   "homepage": "https://github.com/notDIRK/joplin-plugin-notebook-multitool#readme",
   "keywords": [
     "joplin-plugin",
+    "joplin",
     "notebooks",
     "tree",
+    "custom order",
     "sort",
-    "order",
     "favorites",
     "colors",
-    "sync"
+    "sync",
+    "onenote"
   ],
   "files": [
     "publish"

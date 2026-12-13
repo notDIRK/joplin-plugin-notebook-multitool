@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1a1a"/><stop offset="1" stop-color="#2a2a2a"/>
+    </linearGradient>
+  </defs>
+  <rect width="440" height="280" fill="url(#g)"/>
+  <rect x="0" y="0" width="440" height="5" fill="#00f2ff"/>
+  <rect x="0" y="5" width="440" height="2" fill="#ff00d4"/>
+  <!-- mini tree -->
+  <g font-family="Roboto Mono" font-size="12" fill="#e8e8e8">
+    <path d="M294 110 V134 H309 M316 140 V162 H331" fill="none" stroke="#5a5a5a" stroke-width="2"/>
+    <circle cx="294" cy="70" r="5" fill="#8e4ec6"/><text x="306" y="74">Inbox</text>
+    <circle cx="294" cy="104" r="5" fill="#00f2ff"/><text x="306" y="108">Work</text>
+    <circle cx="316" cy="134" r="5" fill="#00f2ff"/><text x="328" y="138">Projects</text>
+    <circle cx="338" cy="162" r="5" fill="#ff00d4"/><text x="350" y="166">Alpha ★</text>
+    <circle cx="294" cy="192" r="5" fill="#30a46c"/><text x="306" y="196">Home</text>
+  </g>
+  <text x="28" y="66" font-family="Montserrat" font-weight="800" font-size="30" fill="#ffffff">Notebook</text>
+  <text x="28" y="100" font-family="Montserrat" font-weight="800" font-size="30" fill="#00f2ff">Multitool</text>
+  <text x="28" y="140" font-family="Montserrat" font-weight="600" font-size="15" fill="#ffffff">Your notebook order,</text>
+  <text x="28" y="160" font-family="Montserrat" font-weight="600" font-size="15" fill="#ffffff">favorites and colors —</text>
+  <text x="28" y="182" font-family="Montserrat" font-weight="800" font-size="17" fill="#ff00d4">synced to every device</text>
+  <text x="28" y="222" font-family="Roboto Mono" font-size="11" fill="#b8b8b8">drag &amp; drop · keyboard · undo</text>
+  <text x="412" y="258" text-anchor="end" font-family="Montserrat" font-weight="800" font-size="14" fill="#ffffff">not<tspan fill="#00f2ff">DIRK</tspan></text>
+</svg>

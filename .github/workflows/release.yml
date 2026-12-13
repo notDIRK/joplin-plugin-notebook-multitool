@@ -1,0 +1,53 @@
+name: Release
+
+# Runs when a version tag is pushed. Publishes to npm via Trusted Publishing
+# (OIDC): no npm token exists anywhere. The trusted publisher allows only
+# `npm stage publish`, so every version waits on npmjs.com until the
+# maintainer approves it with 2FA. The Joplin plugin directory picks the
+# package up from npm afterwards.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC token for npm Trusted Publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No dependency cache in the release job (cache poisoning).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15'
+          registry-url: 'https://registry.npmjs.org'
+
+      # `npm stage` needs npm 12; Trusted Publishing needs >= 11.5.1.
+      - name: Install npm 12.2.3
+        run: npm install -g npm@12.2.3
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Tag, package.json and manifest.json must name the same version
+        run: node --no-warnings scripts/check-version.mjs "$GITHUB_REF_NAME"
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build plugin archive
+        run: npm run dist
+
+      - name: Stage on npm (approval on npmjs.com)
+        run: npm stage publish --access public

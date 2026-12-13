@@ -30,7 +30,7 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-      - name: Unit tests (TZ=Europe/Berlin, includes DST cases)
+      - name: Unit tests
         run: npm test
 
       - name: Build plugin archive
