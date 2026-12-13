@@ -46,21 +46,101 @@ describe('buildFolderTree', () => {
 	});
 });
 
+const ordered: FolderRow[] = [
+	{ id: 'x', parent_id: '', title: 'X', order: 1000 },
+	{ id: 'y', parent_id: '', title: 'Y', order: 2000 },
+	{ id: 'z', parent_id: '', title: 'Z', order: 3000 },
+];
+
+// A -> B -> C -> B: B and C form a loop, A is a normal child of B.
+const loop: FolderRow[] = [
+	{ id: 'A', parent_id: 'B', title: 'A' },
+	{ id: 'B', parent_id: 'C', title: 'B' },
+	{ id: 'C', parent_id: 'B', title: 'C' },
+];
+
+describe('buildFolderTree: broken data and odd order values', () => {
+	test('only loop members go to the top level; a child of a loop member stays under it', () => {
+		const tree = buildFolderTree(loop);
+		expect(titles(tree)).toEqual(['B', 'C']);
+		expect(titles(tree[0].children)).toEqual(['A']);
+	});
+
+	test('a notebook that is its own parent is shown at the top level', () => {
+		expect(titles(buildFolderTree([{ id: 's', parent_id: 's', title: 'Self' }]))).toEqual(['Self']);
+	});
+
+	test('order values that are not finite numbers count as no order', () => {
+		const tree = buildFolderTree([
+			{ id: '1', parent_id: '', title: 'B', order: NaN },
+			{ id: '2', parent_id: '', title: 'A', order: 'x' as any },
+			{ id: '3', parent_id: '', title: 'C', order: 5 },
+		]);
+		expect(titles(tree)).toEqual(['C', 'A', 'B']);
+	});
+
+	test('unordered titles sort the same on every device (fixed locale: Ä next to A)', () => {
+		const tree = buildFolderTree([
+			{ id: '1', parent_id: '', title: 'Zebra' },
+			{ id: '2', parent_id: '', title: 'Äpfel' },
+		]);
+		expect(titles(tree)).toEqual(['Äpfel', 'Zebra']);
+	});
+
+	test('equal order values fall back to the title', () => {
+		const tree = buildFolderTree([
+			{ id: '1', parent_id: '', title: 'B', order: 7 },
+			{ id: '2', parent_id: '', title: 'A', order: 7 },
+		]);
+		expect(titles(tree)).toEqual(['A', 'B']);
+	});
+});
+
+describe('planDrop: only the dragged notebook is written once a level has an order', () => {
+	test('between two ordered neighbours', () => {
+		expect(planDrop(ordered, 'z', 'x', 'after')).toEqual({ parentId: '', order: { z: 1500 } });
+	});
+
+	test('at the start and at the end', () => {
+		expect(planDrop(ordered, 'z', 'x', 'before')).toEqual({ parentId: '', order: { z: 0 } });
+		expect(planDrop(ordered, 'x', 'z', 'after')).toEqual({ parentId: '', order: { x: 4000 } });
+	});
+
+	test('dropping where it already is gives no plan', () => {
+		expect(planDrop(ordered, 'y', 'x', 'after')).toBeNull();
+		expect(planDrop(ordered, 'y', 'z', 'before')).toBeNull();
+	});
+
+	test('when the gap is used up, the level is renumbered once', () => {
+		const tight: FolderRow[] = [
+			{ id: 'x', parent_id: '', title: 'X', order: 1 },
+			{ id: 'y', parent_id: '', title: 'Y', order: 1 + 1e-10 },
+			{ id: 'z', parent_id: '', title: 'Z', order: 3 },
+		];
+		expect(planDrop(tight, 'z', 'x', 'after')).toEqual({ parentId: '', order: { x: 1000, z: 2000, y: 3000 } });
+	});
+
+	test('the real parent chain is checked, not only the displayed one', () => {
+		// C is shown at the top (loop), but its real parent is B: B inside C would write a cycle.
+		expect(planDrop(loop, 'B', 'C', 'inside')).toBeNull();
+	});
+});
+
 describe('planDrop', () => {
 	test('dropping before a sibling renumbers that level in the new order', () => {
-		expect(planDrop(rows, 'w', 'a', 'before')).toEqual({ parentId: '', order: { w: 0, a: 1, p: 2 } });
+		expect(planDrop(rows, 'w', 'a', 'before')).toEqual({ parentId: '', order: { w: 1000, a: 2000, p: 3000 } });
 	});
 
 	test('dropping after a sibling', () => {
-		expect(planDrop(rows, 'a', 'w', 'after')).toEqual({ parentId: '', order: { p: 0, w: 1, a: 2 } });
+		expect(planDrop(rows, 'a', 'w', 'after')).toEqual({ parentId: '', order: { p: 1000, w: 2000, a: 3000 } });
 	});
 
 	test('dropping inside a notebook makes it the last child there', () => {
-		expect(planDrop(rows, 'p', 'w', 'inside')).toEqual({ parentId: 'w', order: { w2: 0, w1: 1, p: 2 } });
+		expect(planDrop(rows, 'p', 'w', 'inside')).toEqual({ parentId: 'w', order: { w2: 1000, w1: 2000, p: 3000 } });
 	});
 
 	test('dropping next to a notebook on another level moves it to that level', () => {
-		expect(planDrop(rows, 'w1', 'a', 'after')).toEqual({ parentId: '', order: { a: 0, w1: 1, p: 2, w: 3 } });
+		expect(planDrop(rows, 'w1', 'a', 'after')).toEqual({ parentId: '', order: { a: 1000, w1: 2000, p: 3000, w: 4000 } });
 	});
 
 	test('a notebook cannot be dropped onto itself or into its own subtree', () => {
