@@ -1,0 +1,44 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only. Deliberately not pull_request_target: this workflow runs the
+# code of the pull request.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests (TZ=Europe/Berlin, includes DST cases)
+        run: npm test
+
+      - name: Build plugin archive
+        run: npm run dist
+
+      - name: Version in package.json and manifest.json must match
+        run: |
+          pkg=$(node -p "require('./package.json').version")
+          man=$(node -p "require('./src/manifest.json').version")
+          echo "package.json=$pkg manifest.json=$man"
+          test "$pkg" = "$man"

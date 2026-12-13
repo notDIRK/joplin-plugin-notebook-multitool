@@ -1,0 +1,46 @@
+{
+  "name": "joplin-plugin-notebook-explorer",
+  "version": "0.1.0",
+  "description": "Notebook tree with free drag-and-drop order (work in progress).",
+  "scripts": {
+    "dist": "webpack --env joplin-plugin-config=buildMain && webpack --env joplin-plugin-config=buildExtraScripts && webpack --env joplin-plugin-config=createArchive",
+    "prepare": "npm run dist",
+    "updateVersion": "webpack --env joplin-plugin-config=updateVersion",
+    "test": "TZ=Europe/Berlin jest",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "notDIRK",
+    "url": "https://notdirk.de"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/notDIRK/joplin-plugin-notebook-explorer.git"
+  },
+  "homepage": "https://github.com/notDIRK/joplin-plugin-notebook-explorer#readme",
+  "keywords": [
+    "joplin-plugin",
+    "notebooks",
+    "tree",
+    "explorer"
+  ],
+  "files": [
+    "publish"
+  ],
+  "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@types/node": "^18.7.13",
+    "chalk": "^4.1.0",
+    "copy-webpack-plugin": "^11.0.0",
+    "fs-extra": "^10.1.0",
+    "glob": "^8.0.3",
+    "jest": "^29.7.0",
+    "tar": "^6.1.11",
+    "ts-jest": "^29.2.5",
+    "ts-loader": "^9.3.1",
+    "typescript": "^5.4.5",
+    "webpack": "^5.74.0",
+    "webpack-cli": "^4.10.0"
+  }
+}

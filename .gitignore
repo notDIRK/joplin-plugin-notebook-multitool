@@ -1,0 +1,11 @@
+dist/
+node_modules/
+publish/
+coverage/
+.claude/
+.planning/
+.env
+.env.*
+*.pem
+*.key
+tokens.json
