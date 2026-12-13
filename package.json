@@ -1,6 +1,6 @@
 {
   "name": "joplin-plugin-notebook-multitool",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Joplin plugin: notebook order, favorites and colors that sync to all your devices. Notebook tree with drag and drop.",
   "scripts": {
     "dist": "webpack --env joplin-plugin-config=buildMain && webpack --env joplin-plugin-config=buildExtraScripts && webpack --env joplin-plugin-config=createArchive",

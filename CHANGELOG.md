@@ -6,7 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-14
+## [0.1.1] - 2026-12-13
+
+### Changed
+- First release built and published by GitHub Actions (npm Trusted Publishing with provenance). No functional changes.
+
+### Fixed
+- Changelog: release date of 0.1.0 is 2026-12-13.
+
+## [0.1.0] - 2026-12-13
 
 ### Added
 - Notebook tree panel with drag and drop and keyboard control.
