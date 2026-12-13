@@ -11,10 +11,18 @@
   Unternotizbücher. Beides synchronisiert ebenfalls.
 - **Sicher:** Vor dem Verschieben in ein anderes Notizbuch wird gefragt, jede Änderung lässt sich
   rückgängig machen, und ein Sync dazwischen kann den Baum nicht beschädigen.
+- **notDIRK-Stil (optional):** eine dunkle und eine helle Farbschicht für Joplin — fast Schwarz, Cyan
+  und Magenta. Folgt Joplins Thema ohne Neustart, und die Notiz bekommt die Farbe ihres Notizbuchs.
+- **Zeitstempel (optional, Desktop und Handy):** einen eigenen Stempel mit beliebigem Datumsformat,
+  deinem Namen, Notiz oder Notizbuch einfügen — per Knopf in der Werkzeugleiste oder Strg+Alt+D.
+
+Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* einzeln ein- und ausschalten.
 
 ![Notebook-Multitool-Panel mit eigener Reihenfolge, Farben und Favoriten](images/screenshot-tree.png)
 
 ## Funktionen
+
+### Notizbuch-Baum (ab Werk an, Desktop)
 
 - **Notizbuch-Baum** in einem Panel neben dem Editor (*Ansicht → Notebook-Multitool-Panel ein/aus*)
 - **Ziehen und Ablegen:** auf den oberen oder unteren Rand eines Notizbuchs = davor oder dahinter,
@@ -32,6 +40,32 @@
 
 ![Rechtsklick-Menü mit Favoriten und Farben](images/screenshot-menu.png)
 
+### notDIRK-Stil (ab Werk aus, Desktop)
+
+- Färbt Seitenleiste, Notizliste, Titel, Werkzeugleisten, Markdown-Editor, Rich-Text-Editor und die angezeigte Notiz
+- **Folgt Joplin:** dunkler Stil bei dunklem Joplin-Thema, heller Stil bei hellem. Damit er dem System
+  folgt, in Joplin unter *Erscheinungsbild* „Automatisch das Erscheinungsbild ändern, damit es mit dem
+  Systemthema übereinstimmt“ einschalten.
+- **Wirkt sofort**, ohne Neustart: ein- und ausschalten über *Ansicht → notDIRK-Stil ein/aus*
+- **Notizbuch-Akzent:** Titelzeile und Überschriften bekommen die Farbe des Notizbuchs der Notiz
+  (im Notizbuch-Baum gesetzt; abschaltbar)
+- Drucken und PDF-Export bleiben schwarz auf weiß
+- Nicht mit anderen Theme-Plugins oder einer eigenen `userchrome.css` kombinieren, die dieselben Bereiche färbt
+
+![notDIRK-Stil, dunkel](images/screenshot-style-dark.png)
+
+### Zeitstempel (ab Werk aus, Desktop und Handy)
+
+Der Stempel aus dem Plugin [Insert Timestamp](https://github.com/notDIRK/joplin-plugin-insert-timestamp),
+eingebaut. Einschalten und Joplin neu starten. **Ist Insert Timestamp installiert, vorher deinstallieren:**
+beide würden einen Knopf hinzufügen und Strg+Alt+D belegen.
+
+- Einfügen per **Knopf in der Werkzeugleiste**, **Strg+Alt+D** oder *Bearbeiten → Zeitstempel einfügen*
+- **Vorlage** mit Platzhaltern: jedes Datumsformat wie `{YYYY-MM-DD HH:mm}`, `{user}`, `{note}`,
+  `{notebook}`, `{path}`, `{notelink}`, `{iso}`, `{br}`, `{b}fett{/b}` und mehr
+- *Werkzeuge → Zeitstempel-Vorlage bearbeiten…* öffnet einen Editor mit Live-Vorschau und allen Platzhaltern
+- Standard: `*** {YYYY-MM-DD HH:mm:ss} ***`. Einstellungen aus Insert Timestamp werden nicht übernommen.
+
 ## So funktioniert die Synchronisation
 
 Reihenfolge, Favorit und Farbe werden als Plugin-Daten am jeweiligen Notizbuch gespeichert (Joplins
@@ -44,7 +78,8 @@ Seitenleiste sortiert weiter nach Namen; die eigene Reihenfolge zeigt das Panel 
 In Joplin: *Werkzeuge → Optionen → Plugins*, nach **Notebook Multitool** suchen, installieren, Joplin neu starten.
 Dann das Panel über *Ansicht → Notebook-Multitool-Panel ein/aus* öffnen.
 
-Das Plugin auf jedem Gerät installieren, dessen Panel die Reihenfolge zeigen soll. Vorerst nur Desktop; Joplin 3.7 oder neuer.
+Das Plugin auf jedem Gerät installieren, dessen Panel die Reihenfolge zeigen soll. Joplin 3.7 oder neuer.
+Auf dem Handy läuft nur der Zeitstempel (Baum und Stil brauchen die Desktop-App).
 Getestet unter Linux mit Joplin 3.7.24; Windows und macOS sind noch nicht getestet.
 
 ## Entwicklung

@@ -2,9 +2,9 @@
 	"manifest_version": 1,
 	"id": "io.github.notdirk.notebook-multitool",
 	"app_min_version": "3.7",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"name": "Notebook Multitool",
-	"description": "Notebook order, favorites and colors that sync to all your devices. A notebook tree with drag and drop, keyboard control and undo.",
+	"description": "Notebook order, favorites and colors that sync to all your devices, in a notebook tree with drag and drop. Optional: notDIRK dark/light style with notebook-colour accent, and a timestamp stamp (desktop and mobile).",
 	"author": "notDIRK",
 	"homepage_url": "https://github.com/notDIRK/joplin-plugin-notebook-multitool",
 	"repository_url": "https://github.com/notDIRK/joplin-plugin-notebook-multitool",
@@ -17,7 +17,11 @@
 		"colors",
 		"sync",
 		"drag and drop",
-		"onenote"
+		"onenote",
+		"dark mode",
+		"theme",
+		"timestamp",
+		"date"
 	],
 	"categories": [
 		"productivity"
@@ -34,6 +38,10 @@
 		{
 			"src": "images/screenshot-menu.png",
 			"label": "Right click: add to favorites, pick a color for a notebook and its sub-notebooks"
+		},
+		{
+			"src": "images/screenshot-style-dark.png",
+			"label": "Optional notDIRK style (dark): near-black, cyan and magenta, headings in the notebook's colour"
 		}
 	],
 	"icons": {

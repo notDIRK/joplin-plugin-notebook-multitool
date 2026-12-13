@@ -54,7 +54,8 @@ describe('buildChromeCss', () => {
 
 	test('links in the Markdown editor are cyan, headings carry the notebook accent', () => {
 		expect(dark).toMatch(/\.cm-editor \.tok-link[^{]*\{[^}]*color:\s*var\(--nd-cyan\)/);
-		expect(dark).toMatch(/\.cm-editor \.tok-heading[^{]*\{[^}]*var\(--nd-notebook\)/);
+		expect(dark).toMatch(/\.cm-editor \.cm-line:has\(\.tok-heading\)[^{]*\{[^}]*inset 3px 0 0 var\(--nd-notebook\)/);
+		expect(dark).not.toMatch(/tok-heading[^{]*\{[^}]*text-decoration/);
 	});
 
 	test('light uses the light palette', () => {

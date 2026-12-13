@@ -10,10 +10,18 @@
   sub-notebooks. Both sync too.
 - **Safe:** moving a notebook into another one asks first, every change can be undone, and a sync in
   between cannot break the tree.
+- **notDIRK style (optional):** a dark and a light colour layer for Joplin — near-black, cyan and
+  magenta. It follows Joplin's theme without a restart, and the note takes the colour of its notebook.
+- **Timestamp (optional, desktop and mobile):** insert your own stamp with any date format, your name,
+  note or notebook — toolbar button or Ctrl+Alt+D.
+
+Every part can be switched on or off on its own under *Tools → Options → Notebook Multitool*.
 
 ![Notebook Multitool panel with custom order, colors and favorites](images/screenshot-tree.png)
 
 ## Features
+
+### Notebook tree (on by default, desktop)
 
 - **Notebook tree** in a panel next to the editor (*View → Toggle Notebook Multitool panel*)
 - **Drag and drop:** drop on the upper or lower edge of a notebook to place it before or after,
@@ -30,6 +38,31 @@
 
 ![Right click menu with favorites and colors](images/screenshot-menu.png)
 
+### notDIRK style (off by default, desktop)
+
+- Colours sidebar, note list, title, toolbars, Markdown editor, Rich Text editor and the rendered note
+- **Follows Joplin:** dark style on a dark Joplin theme, light style on a light one. To follow the
+  system, turn on Joplin's *Appearance → Automatically switch theme to match system theme*.
+- **Changes at once**, no restart: switch it on or off with *View → notDIRK style on/off*
+- **Notebook accent:** the title line and headings take the colour of the note's notebook
+  (set in the notebook tree; can be turned off)
+- Printing and PDF export stay black on white
+- Do not combine it with other theme plugins or a custom `userchrome.css` that colours the same areas
+
+![notDIRK style, dark](images/screenshot-style-dark.png)
+
+### Timestamp (off by default, desktop and mobile)
+
+The stamp of the plugin [Insert Timestamp](https://github.com/notDIRK/joplin-plugin-insert-timestamp),
+built in. Switch it on and restart Joplin. **If Insert Timestamp is installed, uninstall it first:**
+both would add a button and use Ctrl+Alt+D.
+
+- Insert with the **toolbar button**, **Ctrl+Alt+D** or *Edit → Insert timestamp*
+- **Template** with placeholders: any date format such as `{YYYY-MM-DD HH:mm}`, `{user}`, `{note}`,
+  `{notebook}`, `{path}`, `{notelink}`, `{iso}`, `{br}`, `{b}bold{/b}` and more
+- *Tools → Edit timestamp template…* opens an editor with a live preview and the list of placeholders
+- Default: `*** {YYYY-MM-DD HH:mm:ss} ***`. Settings of Insert Timestamp are not taken over.
+
 ## How the sync works
 
 The order, favorite flag and color are stored as plugin data on each notebook (Joplin's *user data*).
@@ -42,7 +75,8 @@ the custom order shows in the plugin's panel.
 In Joplin: *Tools → Options → Plugins*, search for **Notebook Multitool**, install, restart Joplin.
 Then open the panel with *View → Toggle Notebook Multitool panel*.
 
-Install the plugin on every device whose panel should show the order. Desktop only for now; Joplin 3.7 or newer.
+Install the plugin on every device whose panel should show the order. Joplin 3.7 or newer.
+On mobile only the timestamp works (the tree and the style need the desktop app).
 Tested on Linux with Joplin 3.7.24; Windows and macOS are not tested yet.
 
 ## Development

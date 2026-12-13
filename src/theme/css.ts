@@ -96,7 +96,7 @@ input.title-input {
 .cm-editor .cm-gutters { background-color: var(--nd-bg) !important; border-color: var(--nd-divider) !important; }
 .cm-editor .cm-cursor { border-left-color: var(--nd-cyan) !important; }
 .cm-editor .tok-link, .cm-editor .tok-url { color: var(--nd-cyan) !important; }
-.cm-editor .tok-heading { text-decoration-color: var(--nd-notebook); text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.cm-editor .cm-line:has(.tok-heading) { box-shadow: inset 3px 0 0 var(--nd-notebook); }
 .cm-editor .cm-selectionBackground, .cm-editor .cm-content ::selection { background-color: var(--nd-select) !important; }
 `;
 }

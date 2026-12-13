@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+### Added
+- notDIRK style (optional, off by default, desktop): a dark and a light colour layer over Joplin's theme for
+  sidebar, note list, title, toolbars, both editors and the rendered note. Follows Joplin's light or dark theme
+  and changes without a restart; *View → notDIRK style on/off*. Headings and the title line take the colour of
+  the note's notebook (can be turned off). Printing and PDF export stay black on white.
+- Timestamp (optional, off by default, desktop and mobile): the stamp of Insert Timestamp 1.1.0 built in —
+  toolbar button, Ctrl+Alt+D, template editor with live preview. Own command and setting names, so it does not
+  clash with an installed Insert Timestamp (uninstall that one before switching this on).
+- Every part can be switched on or off under *Tools → Options → Notebook Multitool*.
+
+### Changed
+- The plugin now also runs on mobile; there only the timestamp is available.
+
 ## [0.1.1] - 2026-12-13
 
 ### Changed
