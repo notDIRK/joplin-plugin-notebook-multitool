@@ -239,6 +239,13 @@ describe('features', () => {
 		expect(f.calls.some(c => c.name === 'loadChromeCssFile')).toBe(false);
 	});
 
+	test('on mobile the tree switch is hidden: the tree only exists on desktop', async () => {
+		const f = await start({ platform: 'mobile' });
+		const all = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
+		expect(all[TREE_SETTING].public).toBe(false);
+		expect(all[TIMESTAMP_SETTING].public).toBe(true);
+	});
+
 	test('on mobile there is no notDIRK style (the window API is desktop only)', async () => {
 		const f = await start({ platform: 'mobile' });
 		expect(f.commands[TOGGLE_STYLE_COMMAND]).toBeUndefined();

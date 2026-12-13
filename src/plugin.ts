@@ -42,6 +42,7 @@ const webviewTexts = (t: Messages) =>
 
 export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<void> {
 	const t = messagesFor(await joplin.settings.globalValue('locale'));
+	const desktop = (deps.platform ?? 'desktop') === 'desktop';
 
 	await joplin.settings.registerSection(SECTION, {
 		label: t.sectionLabel,
@@ -53,7 +54,7 @@ export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<v
 		[TREE_SETTING]: {
 			value: true,
 			type: SettingItemType.Bool,
-			public: true,
+			public: desktop,
 			section: SECTION,
 			label: t.featureTreeLabel,
 			description: t.featureTreeDescription,
@@ -68,7 +69,6 @@ export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<v
 		},
 	});
 
-	const desktop = (deps.platform ?? 'desktop') === 'desktop';
 	// Order = order on the settings page: switches first, then the options.
 	if (desktop) await setupTheme(joplin, SECTION, t, { every: deps.every, writeFile: deps.writeFile });
 	if (desktop && (await joplin.settings.value(TREE_SETTING)) !== false) await setupTree(joplin, t, deps);
