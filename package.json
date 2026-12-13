@@ -1,5 +1,5 @@
 {
-  "name": "joplin-plugin-notebook-explorer",
+  "name": "joplin-plugin-notebook-multitool",
   "version": "0.1.0",
   "description": "Notebook tree with free drag-and-drop order (work in progress).",
   "scripts": {
@@ -16,9 +16,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/notDIRK/joplin-plugin-notebook-explorer.git"
+    "url": "git+https://github.com/notDIRK/joplin-plugin-notebook-multitool.git"
   },
-  "homepage": "https://github.com/notDIRK/joplin-plugin-notebook-explorer#readme",
+  "homepage": "https://github.com/notDIRK/joplin-plugin-notebook-multitool#readme",
   "keywords": [
     "joplin-plugin",
     "notebooks",
