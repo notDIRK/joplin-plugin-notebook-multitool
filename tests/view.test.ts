@@ -1,0 +1,97 @@
+import { buildView, liveFolders, ancestorIds, signature, FolderEntry } from '../src/view';
+import { Meta } from '../src/meta';
+
+const folders: FolderEntry[] = [
+	{ id: 'w', parent_id: '', title: 'Work' },
+	{ id: 'w1', parent_id: 'w', title: 'Projects' },
+	{ id: 'w11', parent_id: 'w1', title: 'Alpha' },
+	{ id: 'w2', parent_id: 'w', title: 'Meetings' },
+	{ id: 'p', parent_id: '', title: 'Private' },
+];
+
+const view = (opts: { metas?: Record<string, Meta>; expanded?: string[]; selected?: string } = {}) =>
+	buildView(folders, new Map(Object.entries(opts.metas ?? {})), new Set(opts.expanded ?? []), opts.selected ?? '');
+
+describe('buildView', () => {
+	test('only expanded branches are visible, with their depth', () => {
+		expect(view().rows.map(r => r.id)).toEqual(['p', 'w']);
+		const open = view({ expanded: ['w'] }).rows;
+		expect(open.map(r => [r.id, r.depth])).toEqual([['p', 0], ['w', 0], ['w2', 1], ['w1', 1]]);
+		expect(open.find(r => r.id === 'w')).toMatchObject({ hasChildren: true, expanded: true });
+		expect(open.find(r => r.id === 'w2')).toMatchObject({ hasChildren: false });
+	});
+
+	test('a collapsed parent hides grandchildren even if they are marked expanded', () => {
+		expect(view({ expanded: ['w1'] }).rows.map(r => r.id)).toEqual(['p', 'w']);
+	});
+
+	test('the synced order sorts siblings', () => {
+		expect(view({ metas: { w: { order: 1 }, p: { order: 2 } } }).rows.map(r => r.id)).toEqual(['w', 'p']);
+	});
+
+	test('children inherit a color; their own color wins', () => {
+		const rows = view({ expanded: ['w', 'w1'], metas: { w: { color: 'blue' }, w1: { color: 'red' } } }).rows;
+		const color = (id: string) => rows.find(r => r.id === id);
+		expect(color('w')).toMatchObject({ color: 'blue', ownColor: 'blue' });
+		expect(color('w2')).toMatchObject({ color: 'blue', ownColor: undefined });
+		expect(color('w1')).toMatchObject({ color: 'red', ownColor: 'red' });
+		expect(color('w11')).toMatchObject({ color: 'red' });
+		expect(color('p')?.color).toBeUndefined();
+	});
+
+	test('favorites come in tree order with their path, also from collapsed branches', () => {
+		const favs = view({ metas: { w11: { favorite: true }, p: { favorite: true }, w: { color: 'green' } } }).favorites;
+		expect(favs).toEqual([
+			{ id: 'p', title: 'Private', path: '', color: undefined },
+			{ id: 'w11', title: 'Alpha', path: 'Work / Projects', color: 'green' },
+		]);
+	});
+
+	test('the selected notebook is marked', () => {
+		const rows = view({ selected: 'p' }).rows;
+		expect(rows.find(r => r.id === 'p')?.selected).toBe(true);
+		expect(rows.find(r => r.id === 'w')?.selected).toBe(false);
+	});
+});
+
+describe('liveFolders', () => {
+	test('notebooks in the trash are left out', () => {
+		const ids = liveFolders([
+			{ id: 'a', parent_id: '', title: 'A', deleted_time: 0 },
+			{ id: 'b', parent_id: '', title: 'B', deleted_time: 1700000000000 },
+			{ id: 'c', parent_id: '', title: 'C' },
+		]).map(f => f.id);
+		expect(ids).toEqual(['a', 'c']);
+	});
+});
+
+describe('ancestorIds', () => {
+	test('lists the parents up to the top, nearest first', () => {
+		expect(ancestorIds(folders, 'w11')).toEqual(['w1', 'w']);
+		expect(ancestorIds(folders, 'p')).toEqual([]);
+		expect(ancestorIds(folders, 'missing')).toEqual([]);
+	});
+
+	test('a parent loop ends', () => {
+		const loop = [{ id: 'a', parent_id: 'b', title: 'A' }, { id: 'b', parent_id: 'a', title: 'B' }];
+		expect(ancestorIds(loop, 'a')).toEqual(['b']);
+	});
+});
+
+describe('signature', () => {
+	const base: FolderEntry[] = [{ id: 'a', parent_id: '', title: 'A', updated_time: 1, user_data: '' }];
+	const sig = (change: Partial<FolderEntry>, selected = '') => signature([{ ...base[0], ...change }], selected);
+
+	test('is stable for the same data and independent of the row order', () => {
+		const two = [...base, { id: 'b', parent_id: '', title: 'B', updated_time: 2 }];
+		expect(signature(two, '')).toBe(signature([...two].reverse(), ''));
+	});
+
+	test('changes with title, parent, updated time, user data and selection', () => {
+		const s = sig({});
+		for (const change of [{ title: 'A2' }, { parent_id: 'x' }, { updated_time: 2 }, { user_data: '{"x":1}' }]) {
+			expect(sig(change)).not.toBe(s);
+		}
+		expect(sig({}, 'a')).not.toBe(s);
+	});
+});

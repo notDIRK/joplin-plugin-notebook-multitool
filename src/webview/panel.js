@@ -1,0 +1,311 @@
+// Panel of Notebook Multitool: draws the tree the plugin sends and reports
+// clicks, drops and keys back. All logic and every write live in the plugin.
+// User text is only ever set via textContent.
+(function () {
+	const root = document.getElementById('nm-root');
+	if (!root) return;
+
+	let state = null;
+	let focusedId = '';
+	let dragId = '';
+	let menu = null;
+	/** A state that came in while dragging; drawn when the drag ends. */
+	let pending = null;
+
+	const el = (tag, cls, text) => {
+		const node = document.createElement(tag);
+		if (cls) node.className = cls;
+		if (text !== undefined) node.textContent = text;
+		return node;
+	};
+
+	const send = async (message) => {
+		try {
+			const next = await webviewApi.postMessage(message);
+			if (next) render(next);
+		} catch (error) {
+			console.warn('notebook-multitool:', error);
+		}
+	};
+
+	const rowsById = () => new Map((state ? state.rows : []).map((r, i) => [r.id, { row: r, index: i }]));
+
+	// ---- Drawing -----------------------------------------------------------
+	function render(next) {
+		pending = null;
+		const hadFocus = root.contains(document.activeElement) && !(menu && menu.contains(document.activeElement));
+		state = next;
+		const t = state.t;
+		root.textContent = '';
+
+		const header = el('div', 'nm-header');
+		header.appendChild(el('span', 'nm-title', t.panelTitle));
+		const undo = el('button', 'nm-undo', '↶');
+		undo.type = 'button';
+		undo.title = t.undo;
+		undo.setAttribute('aria-label', t.undo);
+		undo.disabled = !state.canUndo;
+		undo.addEventListener('click', () => send({ type: 'undo' }));
+		header.appendChild(undo);
+		root.appendChild(header);
+
+		const notice = el('div', 'nm-notice');
+		notice.setAttribute('role', 'status');
+		if (state.notice) {
+			notice.textContent = state.notice;
+			notice.classList.add('nm-visible');
+			notice.addEventListener('click', () => notice.classList.remove('nm-visible'));
+		}
+		root.appendChild(notice);
+
+		if (state.favorites.length) {
+			const section = el('div', 'nm-favorites');
+			section.appendChild(el('div', 'nm-section', t.favorites));
+			const list = el('ul', 'nm-fav-list');
+			list.setAttribute('aria-label', t.favorites);
+			for (const fav of state.favorites) {
+				const item = el('li', 'nm-fav');
+				const button = el('button', 'nm-fav-button');
+				button.type = 'button';
+				button.appendChild(dot(fav.color));
+				button.appendChild(el('span', 'nm-label', fav.title));
+				if (fav.path) button.appendChild(el('span', 'nm-path', fav.path));
+				button.title = fav.path ? `${fav.path} / ${fav.title}` : fav.title;
+				button.addEventListener('click', () => send({ type: 'open', id: fav.id }));
+				button.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(fav.id, e.clientX, e.clientY); });
+				item.appendChild(button);
+				list.appendChild(item);
+			}
+			section.appendChild(list);
+			root.appendChild(section);
+		}
+
+		const tree = el('ul', 'nm-tree');
+		tree.setAttribute('role', 'tree');
+		tree.setAttribute('aria-label', t.treeLabel);
+		if (!state.rows.length) root.appendChild(el('div', 'nm-empty', t.empty));
+		const ids = new Set(state.rows.map(r => r.id));
+		if (!ids.has(focusedId)) focusedId = (state.rows.find(r => r.selected) || state.rows[0] || {}).id || '';
+		state.rows.forEach((row, index) => tree.appendChild(treeItem(row, index)));
+		root.appendChild(tree);
+		root.appendChild(el('div', 'nm-help', t.keyboardHelp));
+
+		if (hadFocus) focusRow(focusedId);
+	}
+
+	function dot(color) {
+		const d = el('span', 'nm-dot');
+		if (color && state.colors[color]) d.style.background = state.colors[color];
+		else d.classList.add('nm-dot-none');
+		d.setAttribute('aria-hidden', 'true');
+		return d;
+	}
+
+	function treeItem(row, index) {
+		const li = el('li', 'nm-row');
+		li.setAttribute('role', 'treeitem');
+		li.setAttribute('aria-level', String(row.depth + 1));
+		li.setAttribute('aria-selected', row.selected ? 'true' : 'false');
+		if (row.hasChildren) li.setAttribute('aria-expanded', row.expanded ? 'true' : 'false');
+		li.dataset.id = row.id;
+		li.dataset.index = String(index);
+		li.tabIndex = row.id === focusedId ? 0 : -1;
+		li.draggable = true;
+		li.style.paddingLeft = `${4 + row.depth * 14}px`;
+		if (row.selected) li.classList.add('nm-selected');
+		if (row.color && state.colors[row.color]) li.style.setProperty('--nm-color', state.colors[row.color]);
+
+		const twisty = el('span', 'nm-twisty', row.hasChildren ? (row.expanded ? '▾' : '▸') : '');
+		twisty.setAttribute('aria-hidden', 'true');
+		twisty.addEventListener('click', (e) => { e.stopPropagation(); if (row.hasChildren) send({ type: 'toggle', id: row.id }); });
+		li.appendChild(twisty);
+		li.appendChild(dot(row.color));
+		li.appendChild(el('span', 'nm-label', row.title));
+		if (row.favorite) {
+			const star = el('span', 'nm-star', '★');
+			star.setAttribute('aria-hidden', 'true');
+			li.appendChild(star);
+		}
+
+		li.addEventListener('click', () => { focusedId = row.id; send({ type: 'open', id: row.id }); });
+		li.addEventListener('focus', () => { focusedId = row.id; });
+		li.addEventListener('contextmenu', (e) => { e.preventDefault(); focusedId = row.id; openMenu(row.id, e.clientX, e.clientY); });
+
+		li.addEventListener('dragstart', (e) => {
+			dragId = row.id;
+			e.dataTransfer.effectAllowed = 'move';
+			e.dataTransfer.setData('text/plain', row.id);
+			li.classList.add('nm-dragging');
+		});
+		li.addEventListener('dragend', () => {
+			dragId = '';
+			clearDropMarks();
+			if (pending) { const next = pending; pending = null; render(next); }
+		});
+		li.addEventListener('dragover', (e) => {
+			if (!dragId || dragId === row.id) return;
+			e.preventDefault();
+			e.dataTransfer.dropEffect = 'move';
+			const where = zone(li, e.clientY);
+			if (li.dataset.where !== where) {
+				clearDropMarks();
+				li.dataset.where = where;
+				li.classList.add(`nm-drop-${where}`);
+			}
+		});
+		li.addEventListener('dragleave', (e) => {
+			if (!li.contains(e.relatedTarget)) { li.classList.remove('nm-drop-before', 'nm-drop-after', 'nm-drop-inside'); delete li.dataset.where; }
+		});
+		li.addEventListener('drop', (e) => {
+			e.preventDefault();
+			const id = dragId;
+			const where = zone(li, e.clientY);
+			dragId = '';
+			clearDropMarks();
+			if (id && id !== row.id) send({ type: 'drop', dragId: id, targetId: row.id, where });
+		});
+		return li;
+	}
+
+	/** Upper quarter: before, lower quarter: after, middle: into the notebook. */
+	function zone(li, clientY) {
+		const box = li.getBoundingClientRect();
+		const y = (clientY - box.top) / Math.max(box.height, 1);
+		return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'inside';
+	}
+
+	function clearDropMarks() {
+		for (const node of root.querySelectorAll('.nm-row')) {
+			node.classList.remove('nm-drop-before', 'nm-drop-after', 'nm-drop-inside', 'nm-dragging');
+			delete node.dataset.where;
+		}
+	}
+
+	function focusRow(id) {
+		const node = id && root.querySelector(`.nm-row[data-id="${CSS.escape(id)}"]`);
+		if (!node) return;
+		for (const other of root.querySelectorAll('.nm-row')) other.tabIndex = -1;
+		node.tabIndex = 0;
+		node.focus();
+		focusedId = id;
+	}
+
+	// ---- Keyboard ------------------------------------------------------------
+	root.addEventListener('keydown', (e) => {
+		if (menu || !state) return;
+		const target = e.target.closest && e.target.closest('.nm-row');
+		if (!target) return;
+		const map = rowsById();
+		const current = map.get(target.dataset.id);
+		if (!current) return;
+		const { row, index } = current;
+		const rows = state.rows;
+		const parentIndex = () => { for (let i = index - 1; i >= 0; i--) if (rows[i].depth < row.depth) return i; return -1; };
+		const sibling = (step) => {
+			for (let i = index + step; i >= 0 && i < rows.length; i += step) {
+				if (rows[i].depth < row.depth) return null;
+				if (rows[i].depth === row.depth) return rows[i];
+			}
+			return null;
+		};
+		let handled = true;
+		if (e.altKey && e.key === 'ArrowUp') {
+			const prev = sibling(-1);
+			if (prev) send({ type: 'drop', dragId: row.id, targetId: prev.id, where: 'before' });
+		} else if (e.altKey && e.key === 'ArrowDown') {
+			const next = sibling(1);
+			if (next) send({ type: 'drop', dragId: row.id, targetId: next.id, where: 'after' });
+		} else if (e.key === 'ArrowDown') {
+			if (rows[index + 1]) focusRow(rows[index + 1].id);
+		} else if (e.key === 'ArrowUp') {
+			if (rows[index - 1]) focusRow(rows[index - 1].id);
+		} else if (e.key === 'Home') {
+			focusRow(rows[0].id);
+		} else if (e.key === 'End') {
+			focusRow(rows[rows.length - 1].id);
+		} else if (e.key === 'ArrowRight') {
+			if (row.hasChildren && !row.expanded) send({ type: 'toggle', id: row.id });
+			else if (row.expanded && rows[index + 1]) focusRow(rows[index + 1].id);
+		} else if (e.key === 'ArrowLeft') {
+			if (row.expanded) send({ type: 'toggle', id: row.id });
+			else { const p = parentIndex(); if (p >= 0) focusRow(rows[p].id); }
+		} else if (e.key === 'Enter' || e.key === ' ') {
+			send({ type: 'open', id: row.id });
+		} else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+			const box = target.getBoundingClientRect();
+			openMenu(row.id, box.left + 20, box.bottom);
+		} else {
+			handled = false;
+		}
+		if (handled) e.preventDefault();
+	});
+
+	// ---- Context menu ----------------------------------------------------------
+	function openMenu(id, x, y) {
+		closeMenu();
+		const t = state.t;
+		const meta = state.rows.find(r => r.id === id) || state.favorites.find(f => f.id === id);
+		if (!meta) return;
+		const isFavorite = !!(state.rows.find(r => r.id === id) || {}).favorite || state.favorites.some(f => f.id === id);
+		const ownColor = (state.rows.find(r => r.id === id) || {}).ownColor;
+
+		menu = el('div', 'nm-menu');
+		menu.setAttribute('role', 'menu');
+		const items = [];
+		const add = (label, action, extra) => {
+			const item = el('button', 'nm-menu-item');
+			item.type = 'button';
+			item.setAttribute('role', 'menuitem');
+			if (extra) item.prepend(extra);
+			item.appendChild(el('span', '', label));
+			item.addEventListener('click', () => { closeMenu(true); action(); });
+			menu.appendChild(item);
+			items.push(item);
+			return item;
+		};
+		add(isFavorite ? t.removeFavorite : t.addFavorite, () => send({ type: 'favorite', id }));
+		menu.appendChild(el('div', 'nm-menu-section', t.color));
+		for (const name of Object.keys(state.colors)) {
+			const item = add(t.colorNames[name] || name, () => send({ type: 'color', id, color: name }), dot(name));
+			if (ownColor === name) item.setAttribute('aria-current', 'true');
+		}
+		add(t.noColor, () => send({ type: 'color', id, color: null }), dot(''));
+
+		document.body.appendChild(menu);
+		const box = menu.getBoundingClientRect();
+		menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - box.width - 4))}px`;
+		menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - box.height - 4))}px`;
+		let pos = 0;
+		items[0].focus();
+		menu.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape') { closeMenu(true); e.preventDefault(); return; }
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				pos = (pos + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+				items[pos].focus();
+				e.preventDefault();
+			} else if (e.key === 'Tab') {
+				e.preventDefault();
+			}
+		});
+	}
+
+	function closeMenu(refocus) {
+		if (!menu) return;
+		menu.remove();
+		menu = null;
+		if (refocus) focusRow(focusedId);
+	}
+
+	document.addEventListener('mousedown', (e) => { if (menu && !menu.contains(e.target)) closeMenu(false); });
+	window.addEventListener('blur', () => closeMenu(false));
+
+	// ---- Updates from the plugin (sync, changes in Joplin's sidebar) ------------
+	webviewApi.onMessage((data) => {
+		const message = data && data.message;
+		if (!message || message.type !== 'state') return;
+		if (dragId) pending = message.state;
+		else render(message.state);
+	});
+
+	send({ type: 'ready' });
+})();

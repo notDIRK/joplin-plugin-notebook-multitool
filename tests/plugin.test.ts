@@ -1,0 +1,388 @@
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING } from '../src/plugin';
+import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
+
+interface Folder { id: string; parent_id: string; title: string; deleted_time?: number; share_id?: string; meta?: any }
+
+interface FakeOpts {
+	folders?: Folder[];
+	locale?: string;
+	confirm?: boolean;
+	/** Answers of showMessageBox in order: 0 = OK, 1 = Cancel. */
+	answers?: number[];
+	/** The data API does not return the user_data field. */
+	noUserDataField?: boolean;
+	selected?: string;
+	/** userDataSet throws for this notebook. */
+	failFor?: string;
+}
+
+function fakeJoplin(opts: FakeOpts = {}) {
+	let clock = 1;
+	const folders = new Map<string, any>();
+	const store = (id: string, key: string, value: any) => {
+		const f = folders.get(id);
+		const ud = f.user_data ? JSON.parse(f.user_data) : {};
+		ud[PLUGIN_ID] = ud[PLUGIN_ID] || {};
+		if (value === undefined) delete ud[PLUGIN_ID][key];
+		else ud[PLUGIN_ID][key] = { v: value, t: clock };
+		f.user_data = JSON.stringify(ud);
+		f.updated_time = ++clock;
+	};
+	for (const f of opts.folders ?? []) {
+		folders.set(f.id, { id: f.id, parent_id: f.parent_id, title: f.title, deleted_time: f.deleted_time ?? 0, share_id: f.share_id ?? '', updated_time: 1, user_data: '' });
+		if (f.meta) store(f.id, 'm', f.meta);
+	}
+	const writes: { name: string; args: any[] }[] = [];
+	const calls: { name: string; args: any[] }[] = [];
+	const settings: Record<string, any> = { [CONFIRM_SETTING]: opts.confirm ?? true, [EXPANDED_SETTING]: '[]' };
+	const answers = [...(opts.answers ?? [])];
+	const commands: Record<string, any> = {};
+	const posted: any[] = [];
+	let onMessage: ((msg: any) => Promise<any>) | null = null;
+	let onSync: (() => any) | null = null;
+	let selected = opts.selected ?? '';
+	const record = (name: string) => async (...args: any[]) => { calls.push({ name, args }); };
+	const meta = (id: string) => {
+		const ud = folders.get(id).user_data;
+		return ud ? JSON.parse(ud)[PLUGIN_ID]?.m?.v : undefined;
+	};
+
+	const api = {
+		settings: {
+			registerSection: record('registerSection'),
+			registerSettings: record('registerSettings'),
+			value: async (key: string) => settings[key],
+			setValue: async (key: string, value: any) => { settings[key] = value; },
+			globalValue: async (key: string) => (key === 'locale' ? opts.locale ?? 'en_GB' : undefined),
+		},
+		commands: {
+			register: async (cmd: any) => { commands[cmd.name] = cmd; },
+			execute: async (name: string, ...args: any[]) => {
+				calls.push({ name: `execute:${name}`, args });
+				if (name === 'openFolder') selected = args[0];
+			},
+		},
+		workspace: {
+			selectedFolder: async () => (selected ? { id: selected } : null),
+			onSyncComplete: async (cb: any) => { onSync = cb; },
+		},
+		data: {
+			get: async (path: string[], query: any) => {
+				if (path.length !== 1 || path[0] !== 'folders') throw new Error(`unexpected get ${path}`);
+				const all = [...folders.values()];
+				const limit = query?.limit ?? 100;
+				const page = query?.page ?? 1;
+				const items = all.slice((page - 1) * limit, page * limit).map(f => {
+					const item: any = {};
+					for (const field of query?.fields ?? Object.keys(f)) {
+						if (field === 'user_data' && opts.noUserDataField) continue;
+						item[field] = f[field];
+					}
+					return item;
+				});
+				return { items, has_more: page * limit < all.length };
+			},
+			put: async (path: string[], _q: any, body: any) => {
+				writes.push({ name: 'put', args: [path, body] });
+				const f = folders.get(path[1]);
+				Object.assign(f, body);
+				f.updated_time = ++clock;
+			},
+			userDataGet: async (type: ModelType, id: string, key: string) => {
+				expect(type).toBe(ModelType.Folder);
+				const ud = folders.get(id).user_data;
+				return ud ? JSON.parse(ud)[PLUGIN_ID]?.[key]?.v : undefined;
+			},
+			userDataSet: async (type: ModelType, id: string, key: string, value: any) => {
+				expect(type).toBe(ModelType.Folder);
+				if (id === opts.failFor) throw new Error('disk full');
+				writes.push({ name: 'set', args: [id, key, value] });
+				store(id, key, value);
+			},
+			userDataDelete: async (type: ModelType, id: string, key: string) => {
+				expect(type).toBe(ModelType.Folder);
+				writes.push({ name: 'delete', args: [id, key] });
+				store(id, key, undefined);
+			},
+		},
+		views: {
+			panels: {
+				create: async (id: string) => { calls.push({ name: 'panels.create', args: [id] }); return 'panel'; },
+				setHtml: record('panels.setHtml'),
+				addScript: record('panels.addScript'),
+				onMessage: async (_h: string, cb: any) => { onMessage = cb; },
+				postMessage: (_h: string, msg: any) => { posted.push(msg); },
+				visible: async () => true,
+				show: record('panels.show'),
+			},
+			menuItems: { create: record('menuItems.create') },
+			dialogs: {
+				showMessageBox: async (message: string) => { calls.push({ name: 'showMessageBox', args: [message] }); return answers.shift() ?? 0; },
+				showToast: record('showToast'),
+			},
+		},
+	};
+	let tick: (() => Promise<void>) | null = null;
+	const deps = { every: (fn: () => Promise<void>) => { tick = fn; } };
+	return {
+		api, deps, calls, writes, commands, posted, settings, meta, folders,
+		send: (msg: any) => (onMessage as any)(msg),
+		sync: () => (onSync as any)(),
+		tick: () => (tick as any)(),
+		externalChange: (id: string, change: any) => { Object.assign(folders.get(id), change); folders.get(id).updated_time = ++clock; },
+		externalMeta: (id: string, value: any) => store(id, 'm', value),
+	};
+}
+
+const basic: Folder[] = [
+	{ id: 'w', parent_id: '', title: 'Work' },
+	{ id: 'w1', parent_id: 'w', title: 'Projects' },
+	{ id: 'p', parent_id: '', title: 'Private' },
+	{ id: 'a', parent_id: '', title: 'Archive' },
+];
+
+async function start(opts: FakeOpts = {}) {
+	const f = fakeJoplin({ folders: basic, ...opts });
+	await setupPlugin(f.api as any, f.deps);
+	return f;
+}
+
+const ids = (state: any) => state.rows.map((r: any) => r.id);
+
+describe('setup', () => {
+	test('creates the panel with its script and the menu items', async () => {
+		const f = await start();
+		expect(f.calls.find(c => c.name === 'panels.create')?.args).toEqual([PANEL_ID]);
+		expect(f.calls.filter(c => c.name === 'panels.addScript').map(c => c.args[1])).toEqual(['./webview/panel.css', './webview/panel.js']);
+		const menus = f.calls.filter(c => c.name === 'menuItems.create').map(c => [c.args[1], c.args[2]]);
+		expect(menus).toEqual(expect.arrayContaining([[TOGGLE_COMMAND, MenuItemLocation.View], [REMOVE_DATA_COMMAND, MenuItemLocation.Tools]]));
+		expect(Object.keys(f.commands)).toEqual(expect.arrayContaining([TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND]));
+	});
+
+	test('the confirm setting is public and on; the expanded state is local and hidden', async () => {
+		const f = await start();
+		const registered = f.calls.find(c => c.name === 'registerSettings')?.args[0];
+		expect(registered[CONFIRM_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: true, public: true });
+		expect(registered[EXPANDED_SETTING]).toMatchObject({ public: false });
+		expect(registered[EXPANDED_SETTING].isGlobal).not.toBe(true);
+	});
+
+	test('the toggle command shows or hides the panel', async () => {
+		const f = await start();
+		await f.commands[TOGGLE_COMMAND].execute();
+		expect(f.calls.find(c => c.name === 'panels.show')?.args).toEqual(['panel', false]);
+	});
+});
+
+describe('loading', () => {
+	test('ready returns the top level sorted by title, in the Joplin language', async () => {
+		const f = await start({ locale: 'de_DE' });
+		const state = await f.send({ type: 'ready' });
+		expect(ids(state)).toEqual(['a', 'p', 'w']);
+		expect(state.t.undo).toBe('Rückgängig');
+		expect(state.canUndo).toBe(false);
+	});
+
+	test('more notebooks than one page are all loaded', async () => {
+		const many = Array.from({ length: 250 }, (_, i) => ({ id: `n${i}`, parent_id: '', title: `N ${i}` }));
+		const f = await start({ folders: many });
+		expect((await f.send({ type: 'ready' })).rows).toHaveLength(250);
+	});
+
+	test('notebooks in the trash are not shown', async () => {
+		const f = await start({ folders: [...basic, { id: 't', parent_id: '', title: 'Trashed', deleted_time: 5 }] });
+		expect(ids(await f.send({ type: 'ready' }))).not.toContain('t');
+	});
+
+	test('without the user_data field the data is read per notebook', async () => {
+		const f = await start({ noUserDataField: true, folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 1, o: 1, f: true } }] });
+		const state = await f.send({ type: 'ready' });
+		expect(ids(state)[0]).toBe('a');
+		expect(state.favorites.map((x: any) => x.id)).toEqual(['a']);
+	});
+
+	test('the parents of the selected notebook are expanded', async () => {
+		const f = await start({ selected: 'w1' });
+		const state = await f.send({ type: 'ready' });
+		expect(ids(state)).toEqual(['a', 'p', 'w', 'w1']);
+		expect(state.rows.find((r: any) => r.id === 'w1').selected).toBe(true);
+	});
+
+	test('toggle expands a notebook and keeps that locally', async () => {
+		const f = await start();
+		const state = await f.send({ type: 'toggle', id: 'w' });
+		expect(ids(state)).toEqual(['a', 'p', 'w', 'w1']);
+		expect(JSON.parse(f.settings[EXPANDED_SETTING])).toEqual(['w']);
+		expect(ids(await f.send({ type: 'toggle', id: 'w' }))).toEqual(['a', 'p', 'w']);
+	});
+
+	test('open selects the notebook in Joplin', async () => {
+		const f = await start();
+		await f.send({ type: 'open', id: 'p' });
+		expect(f.calls.find(c => c.name === 'execute:openFolder')?.args).toEqual(['p']);
+	});
+});
+
+describe('refresh', () => {
+	test('a change from outside is pushed to the panel; no change, no message', async () => {
+		const f = await start();
+		await f.send({ type: 'ready' });
+		await f.tick();
+		expect(f.posted).toHaveLength(0);
+		f.externalChange('p', { title: 'Personal' });
+		await f.tick();
+		expect(f.posted).toHaveLength(1);
+		expect(f.posted[0].state.rows.map((r: any) => r.title)).toContain('Personal');
+	});
+
+	test('a finished sync pushes the new state', async () => {
+		const f = await start();
+		await f.send({ type: 'ready' });
+		f.externalMeta('w', { v: 1, o: -5 });
+		await f.sync();
+		expect(f.posted[f.posted.length - 1].state.rows[0].id).toBe('w');
+	});
+});
+
+describe('drop', () => {
+	test('reordering writes only synced data, no parent change and no question', async () => {
+		const f = await start();
+		const state = await f.send({ type: 'drop', dragId: 'w', targetId: 'a', where: 'before' });
+		expect(ids(state)).toEqual(['w', 'a', 'p']);
+		expect(f.writes.every(w => w.name === 'set')).toBe(true);
+		expect(f.calls.some(c => c.name === 'showMessageBox')).toBe(false);
+		expect(state.canUndo).toBe(true);
+	});
+
+	test('moving into another notebook asks first and then changes the parent', async () => {
+		const f = await start({ answers: [0] });
+		const state = await f.send({ type: 'drop', dragId: 'p', targetId: 'w', where: 'inside' });
+		expect(f.calls.find(c => c.name === 'showMessageBox')?.args[0]).toMatch(/Private.*Work/);
+		expect(f.writes).toContainEqual({ name: 'put', args: [['folders', 'p'], { parent_id: 'w' }] });
+		expect(ids(state)).toEqual(['a', 'w', 'w1', 'p']);
+	});
+
+	test('cancelling the question writes nothing', async () => {
+		const f = await start({ answers: [1] });
+		await f.send({ type: 'drop', dragId: 'p', targetId: 'w', where: 'inside' });
+		expect(f.writes).toEqual([]);
+	});
+
+	test('without the confirm setting there is no question', async () => {
+		const f = await start({ confirm: false });
+		await f.send({ type: 'drop', dragId: 'p', targetId: 'w', where: 'inside' });
+		expect(f.calls.some(c => c.name === 'showMessageBox')).toBe(false);
+		expect(f.folders.get('p').parent_id).toBe('w');
+	});
+
+	test('the drop is planned on fresh data, not on what the panel showed', async () => {
+		const f = await start({ confirm: false });
+		await f.send({ type: 'ready' });
+		// Meanwhile a sync moved Work below Private.
+		f.externalChange('w', { parent_id: 'p' });
+		const state = await f.send({ type: 'drop', dragId: 'p', targetId: 'w', where: 'inside' });
+		expect(f.writes).toEqual([]);
+		expect(state.notice).toBe(state.t.noticeInvalid);
+	});
+
+	test('two quick drops run one after the other and cannot build a loop', async () => {
+		const f = await start({ confirm: false });
+		await Promise.all([
+			f.send({ type: 'drop', dragId: 'p', targetId: 'w', where: 'inside' }),
+			f.send({ type: 'drop', dragId: 'w', targetId: 'p', where: 'inside' }),
+		]);
+		expect([f.folders.get('p').parent_id, f.folders.get('w').parent_id]).toEqual(['w', '']);
+	});
+
+	test('a shared notebook cannot be left by drag and drop', async () => {
+		const f = await start({ folders: [...basic, { id: 's', parent_id: '', title: 'Shared', share_id: 'S' }, { id: 's1', parent_id: 's', title: 'In', share_id: 'S' }] });
+		const state = await f.send({ type: 'drop', dragId: 's1', targetId: 'w', where: 'inside' });
+		expect(f.writes).toEqual([]);
+		expect(state.notice).toBe(state.t.noticeShared);
+	});
+
+	test('data of a newer version is not overwritten', async () => {
+		const f = await start({ folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 2, o: 1 } }] });
+		const state = await f.send({ type: 'favorite', id: 'a' });
+		expect(f.writes.filter(w => w.args[0] === 'a')).toEqual([]);
+		expect(state.notice).toBe(state.t.noticeReadonly);
+	});
+
+	test('if a write fails, the writes before it are undone and the user is told', async () => {
+		// Numbering the top level writes a, w, p in order; p fails.
+		const f = await start({ failFor: 'p' });
+		const state = await f.send({ type: 'drop', dragId: 'w', targetId: 'a', where: 'before' });
+		expect(state.notice).toMatch(/disk full/);
+		for (const id of ['a', 'w', 'p']) expect(f.meta(id)).toBeUndefined();
+		expect(state.canUndo).toBe(false);
+	});
+});
+
+describe('favorites and colors', () => {
+	test('favorite toggles and shows in the favorites list', async () => {
+		const f = await start();
+		let state = await f.send({ type: 'favorite', id: 'w1' });
+		expect(f.meta('w1')).toEqual({ v: 1, f: true });
+		expect(state.favorites).toEqual([{ id: 'w1', title: 'Projects', path: 'Work', color: undefined }]);
+		state = await f.send({ type: 'favorite', id: 'w1' });
+		expect(f.meta('w1')).toBeUndefined();
+		expect(state.favorites).toEqual([]);
+	});
+
+	test('color sets and clears; an unknown color is refused', async () => {
+		const f = await start();
+		await f.send({ type: 'color', id: 'w', color: 'teal' });
+		expect(f.meta('w')).toEqual({ v: 1, c: 'teal' });
+		await f.send({ type: 'color', id: 'w', color: null });
+		expect(f.meta('w')).toBeUndefined();
+		const state = await f.send({ type: 'color', id: 'w', color: 'url(x)' });
+		expect(state.notice).toBe(state.t.noticeInvalid);
+	});
+});
+
+describe('undo', () => {
+	test('undo restores parent and synced data', async () => {
+		const f = await start({ confirm: false });
+		await f.send({ type: 'drop', dragId: 'p', targetId: 'w', where: 'inside' });
+		const state = await f.send({ type: 'undo' });
+		expect(f.folders.get('p').parent_id).toBe('');
+		expect(ids(state)).toEqual(['a', 'p', 'w', 'w1']);
+		expect(state.canUndo).toBe(false);
+		expect(f.meta('p')).toBeUndefined();
+	});
+
+	test('the undo command does the same', async () => {
+		const f = await start();
+		await f.send({ type: 'favorite', id: 'a' });
+		await f.commands[UNDO_COMMAND].execute();
+		expect(f.meta('a')).toBeUndefined();
+	});
+
+	test('undo refuses if the notebook changed since, and keeps the newer state', async () => {
+		const f = await start();
+		await f.send({ type: 'favorite', id: 'a' });
+		f.externalMeta('a', { v: 1, f: true, c: 'red' });
+		const state = await f.send({ type: 'undo' });
+		expect(state.notice).toBe(state.t.undoStale);
+		expect(f.meta('a')).toEqual({ v: 1, f: true, c: 'red' });
+	});
+});
+
+describe('remove plugin data', () => {
+	test('after confirming, our data is deleted from every notebook that has some', async () => {
+		// 'a' holds data of a newer version with no field this version knows: it is ours too.
+		const f = await start({ answers: [0], folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 2, x: 'future' } }] });
+		await f.send({ type: 'favorite', id: 'w' });
+		f.writes.length = 0;
+		await f.commands[REMOVE_DATA_COMMAND].execute();
+		expect(f.writes.map(w => w.args[0]).sort()).toEqual(['a', 'w']);
+		expect(f.writes.every(w => w.name === 'delete')).toBe(true);
+		expect(f.calls.find(c => c.name === 'showToast')?.args[0].message).toMatch(/2/);
+	});
+
+	test('cancelling deletes nothing', async () => {
+		const f = await start({ answers: [1], folders: [{ id: 'a', parent_id: '', title: 'A', meta: { v: 1, f: true } }] });
+		await f.commands[REMOVE_DATA_COMMAND].execute();
+		expect(f.writes).toEqual([]);
+	});
+});

@@ -1,0 +1,14 @@
+{
+	"manifest_version": 1,
+	"id": "io.github.notdirk.notebook-multitool",
+	"app_min_version": "3.7",
+	"version": "0.1.0",
+	"name": "Notebook Multitool",
+	"description": "Notebook tree with an order, favorites and colors that sync to all your devices. Drag and drop, keyboard, undo.",
+	"author": "notDIRK",
+	"homepage_url": "https://github.com/notDIRK/joplin-plugin-notebook-multitool",
+	"repository_url": "https://github.com/notDIRK/joplin-plugin-notebook-multitool",
+	"keywords": ["notebooks", "tree", "sort", "order", "favorites", "colors", "sync", "drag and drop"],
+	"categories": ["productivity"],
+	"platforms": ["desktop"]
+}

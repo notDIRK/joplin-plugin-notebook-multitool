@@ -1,7 +1,7 @@
 {
   "name": "joplin-plugin-notebook-multitool",
   "version": "0.1.0",
-  "description": "Notebook tree with free drag-and-drop order (work in progress).",
+  "description": "Notebook tree with an order, favorites and colors that sync to all your devices.",
   "scripts": {
     "dist": "webpack --env joplin-plugin-config=buildMain && webpack --env joplin-plugin-config=buildExtraScripts && webpack --env joplin-plugin-config=createArchive",
     "prepare": "npm run dist",
@@ -23,7 +23,11 @@
     "joplin-plugin",
     "notebooks",
     "tree",
-    "explorer"
+    "sort",
+    "order",
+    "favorites",
+    "colors",
+    "sync"
   ],
   "files": [
     "publish"

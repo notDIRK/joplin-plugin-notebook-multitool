@@ -1,0 +1,104 @@
+export interface Messages {
+	sectionLabel: string;
+	sectionDescription: string;
+	panelTitle: string;
+	togglePanel: string;
+	undo: string;
+	undoNothing: string;
+	undoStale: string;
+	removeData: string;
+	removeDataConfirm: string;
+	removeDataDone: (count: string) => string;
+	confirmMoveLabel: string;
+	confirmMoveDescription: string;
+	confirmMove: (notebook: string, target: string) => string;
+	topLevel: string;
+	noticeShared: string;
+	noticeReadonly: string;
+	noticeInvalid: string;
+	noticeError: (detail: string) => string;
+	favorites: string;
+	addFavorite: string;
+	removeFavorite: string;
+	color: string;
+	noColor: string;
+	colorNames: Record<string, string>;
+	empty: string;
+	treeLabel: string;
+	keyboardHelp: string;
+}
+
+const en: Messages = {
+	sectionLabel: 'Notebook Multitool',
+	sectionDescription: 'Notebook tree with an order, favorites and colors that sync to all your devices.',
+	panelTitle: 'Notebooks',
+	togglePanel: 'Toggle Notebook Multitool panel',
+	undo: 'Undo',
+	undoNothing: 'Nothing to undo.',
+	undoStale: 'Cannot undo: the notebook was changed in the meantime (for example by a sync).',
+	removeData: 'Remove Notebook Multitool data from all notebooks…',
+	removeDataConfirm: 'Remove the order, favorites and colors of Notebook Multitool from all notebooks? This syncs to all devices. Notebooks and notes are not touched.',
+	removeDataDone: count => `Removed from ${count} notebooks.`,
+	confirmMoveLabel: 'Ask before moving a notebook into another one',
+	confirmMoveDescription: 'Changing the order never asks. Every change can be undone.',
+	confirmMove: (notebook, target) => (target ? `Move "${notebook}" into "${target}"?` : `Move "${notebook}" to the top level?`),
+	topLevel: 'top level',
+	noticeShared: 'Not moved: a notebook cannot be moved into or out of a shared notebook here. Use Joplin\'s sharing instead.',
+	noticeReadonly: 'Not changed: this notebook has data from a newer version of Notebook Multitool. Please update the plugin.',
+	noticeInvalid: 'Not moved: a notebook cannot be moved into itself or one of its sub-notebooks.',
+	noticeError: detail => `Could not save the change: ${detail}`,
+	favorites: 'Favorites',
+	addFavorite: 'Add to favorites',
+	removeFavorite: 'Remove from favorites',
+	color: 'Color',
+	noColor: 'No color',
+	colorNames: {
+		red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal',
+		blue: 'Blue', purple: 'Purple', pink: 'Pink', grey: 'Grey',
+	},
+	empty: 'No notebooks yet.',
+	treeLabel: 'Notebooks',
+	keyboardHelp: 'Arrow keys: move · Enter: open · Alt+Up/Down: reorder · Shift+F10: menu',
+};
+
+const de: Messages = {
+	sectionLabel: 'Notebook Multitool',
+	sectionDescription: 'Notizbuch-Baum mit Reihenfolge, Favoriten und Farben, die auf alle Geräte synchronisieren.',
+	panelTitle: 'Notizbücher',
+	togglePanel: 'Notebook-Multitool-Panel ein/aus',
+	undo: 'Rückgängig',
+	undoNothing: 'Nichts rückgängig zu machen.',
+	undoStale: 'Rückgängig nicht möglich: Das Notizbuch wurde inzwischen geändert (zum Beispiel durch eine Synchronisation).',
+	removeData: 'Notebook-Multitool-Daten aus allen Notizbüchern entfernen …',
+	removeDataConfirm: 'Reihenfolge, Favoriten und Farben von Notebook Multitool aus allen Notizbüchern entfernen? Das synchronisiert auf alle Geräte. Notizbücher und Notizen bleiben unberührt.',
+	removeDataDone: count => `Aus ${count} Notizbüchern entfernt.`,
+	confirmMoveLabel: 'Nachfragen, bevor ein Notizbuch in ein anderes verschoben wird',
+	confirmMoveDescription: 'Beim Umsortieren wird nie gefragt. Jede Änderung lässt sich rückgängig machen.',
+	confirmMove: (notebook, target) => (target ? `„${notebook}“ nach „${target}“ verschieben?` : `„${notebook}“ auf die oberste Ebene verschieben?`),
+	topLevel: 'oberste Ebene',
+	noticeShared: 'Nicht verschoben: Ein Notizbuch lässt sich hier nicht in ein geteiltes Notizbuch hinein oder heraus verschieben. Bitte Joplins Freigabe nutzen.',
+	noticeReadonly: 'Nicht geändert: Dieses Notizbuch hat Daten einer neueren Version von Notebook Multitool. Bitte das Plugin aktualisieren.',
+	noticeInvalid: 'Nicht verschoben: Ein Notizbuch kann nicht in sich selbst oder eines seiner Unternotizbücher.',
+	noticeError: detail => `Änderung konnte nicht gespeichert werden: ${detail}`,
+	favorites: 'Favoriten',
+	addFavorite: 'Zu Favoriten hinzufügen',
+	removeFavorite: 'Aus Favoriten entfernen',
+	color: 'Farbe',
+	noColor: 'Keine Farbe',
+	colorNames: {
+		red: 'Rot', orange: 'Orange', yellow: 'Gelb', green: 'Grün', teal: 'Türkis',
+		blue: 'Blau', purple: 'Lila', pink: 'Pink', grey: 'Grau',
+	},
+	empty: 'Noch keine Notizbücher.',
+	treeLabel: 'Notizbücher',
+	keyboardHelp: 'Pfeiltasten: bewegen · Enter: öffnen · Alt+Hoch/Runter: umsortieren · Umschalt+F10: Menü',
+};
+
+export function languageOf(locale: string | undefined): string {
+	return (locale || '').split(/[_-]/)[0].toLowerCase() || 'en';
+}
+
+/** Picks the texts for a Joplin locale such as "de_DE"; English is the fallback. */
+export function messagesFor(locale: string | undefined): Messages {
+	return languageOf(locale) === 'de' ? de : en;
+}
