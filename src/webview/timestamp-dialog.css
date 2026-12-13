@@ -1,0 +1,13 @@
+.its { font-size: 13px; }
+.its h2 { margin: 0 0 6px; }
+.its h3 { margin: 12px 0 4px; font-size: 13px; }
+.its p { margin: 0 0 8px; }
+#its-template { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 14px; padding: 6px; }
+.its-label { margin-top: 10px; font-weight: bold; }
+#its-preview { margin: 4px 0 0; padding: 6px; min-height: 1.4em; white-space: pre-wrap; border: 1px solid rgba(128,128,128,.5); border-radius: 3px; }
+.its-examples { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.its .example { cursor: pointer; }
+.its-help { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.its table { border-collapse: collapse; }
+.its td { padding: 1px 8px 1px 0; vertical-align: top; }
+.its ul { margin: 0; padding-left: 18px; }

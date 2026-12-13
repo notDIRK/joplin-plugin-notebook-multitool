@@ -23,7 +23,8 @@
 		"productivity"
 	],
 	"platforms": [
-		"desktop"
+		"desktop",
+		"mobile"
 	],
 	"screenshots": [
 		{

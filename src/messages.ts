@@ -9,6 +9,10 @@ export interface Messages {
 	removeData: string;
 	removeDataConfirm: string;
 	removeDataDone: (count: string) => string;
+	featureTreeLabel: string;
+	featureTreeDescription: string;
+	featureTimestampLabel: string;
+	featureTimestampDescription: string;
 	confirmMoveLabel: string;
 	confirmMoveDescription: string;
 	confirmMove: (notebook: string, target: string) => string;
@@ -39,6 +43,10 @@ const en: Messages = {
 	removeData: 'Remove Notebook Multitool data from all notebooks…',
 	removeDataConfirm: 'Remove the order, favorites and colors of Notebook Multitool from all notebooks? This syncs to all devices. Notebooks and notes are not touched.',
 	removeDataDone: count => `Removed from ${count} notebooks.`,
+	featureTreeLabel: 'Notebook tree',
+	featureTreeDescription: 'Panel with your own notebook order, favorites and colors (desktop only). Takes effect after restarting Joplin.',
+	featureTimestampLabel: 'Timestamp',
+	featureTimestampDescription: 'Inserts a configurable stamp at the cursor: toolbar button, Ctrl+Alt+D, Edit menu. Works on desktop and mobile. Takes effect after restarting Joplin. Uninstall the plugin Insert Timestamp first, it does the same.',
 	confirmMoveLabel: 'Ask before moving a notebook into another one',
 	confirmMoveDescription: 'Changing the order never asks. Every change can be undone.',
 	confirmMove: (notebook, target) => (target ? `Move "${notebook}" into "${target}"?` : `Move "${notebook}" to the top level?`),
@@ -72,6 +80,10 @@ const de: Messages = {
 	removeData: 'Notebook-Multitool-Daten aus allen Notizbüchern entfernen …',
 	removeDataConfirm: 'Reihenfolge, Favoriten und Farben von Notebook Multitool aus allen Notizbüchern entfernen? Das synchronisiert auf alle Geräte. Notizbücher und Notizen bleiben unberührt.',
 	removeDataDone: count => `Aus ${count} Notizbüchern entfernt.`,
+	featureTreeLabel: 'Notizbuch-Baum',
+	featureTreeDescription: 'Panel mit eigener Notizbuch-Reihenfolge, Favoriten und Farben (nur Desktop). Wirkt nach einem Neustart von Joplin.',
+	featureTimestampLabel: 'Zeitstempel',
+	featureTimestampDescription: 'Fügt einen einstellbaren Stempel an der Cursorposition ein: Knopf in der Werkzeugleiste, Strg+Alt+D, Menü Bearbeiten. Läuft auf Desktop und Handy. Wirkt nach einem Neustart von Joplin. Vorher das Plugin Insert Timestamp deinstallieren, es macht dasselbe.',
 	confirmMoveLabel: 'Nachfragen, bevor ein Notizbuch in ein anderes verschoben wird',
 	confirmMoveDescription: 'Beim Umsortieren wird nie gefragt. Jede Änderung lässt sich rückgängig machen.',
 	confirmMove: (notebook, target) => (target ? `„${notebook}“ nach „${target}“ verschieben?` : `„${notebook}“ auf die oberste Ebene verschieben?`),

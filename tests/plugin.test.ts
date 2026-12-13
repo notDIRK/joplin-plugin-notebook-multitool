@@ -1,4 +1,5 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING } from '../src/plugin';
+import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
 
 interface Folder { id: string; parent_id: string; title: string; deleted_time?: number; share_id?: string; meta?: any }
@@ -14,6 +15,9 @@ interface FakeOpts {
 	selected?: string;
 	/** userDataSet throws for this notebook. */
 	failFor?: string;
+	/** Stored setting values, e.g. feature switches. */
+	values?: Record<string, any>;
+	platform?: 'desktop' | 'mobile';
 }
 
 function fakeJoplin(opts: FakeOpts = {}) {
@@ -34,11 +38,11 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	}
 	const writes: { name: string; args: any[] }[] = [];
 	const calls: { name: string; args: any[] }[] = [];
-	const settings: Record<string, any> = { [CONFIRM_SETTING]: opts.confirm ?? true, [EXPANDED_SETTING]: '[]' };
+	const settings: Record<string, any> = { [CONFIRM_SETTING]: opts.confirm ?? true, [EXPANDED_SETTING]: '[]', [TREE_SETTING]: true, [TIMESTAMP_SETTING]: false, ...opts.values };
 	const answers = [...(opts.answers ?? [])];
 	const commands: Record<string, any> = {};
 	const posted: any[] = [];
-	let onMessage: ((msg: any) => Promise<any>) | null = null;
+	const onMessage: Record<string, (msg: any) => Promise<any>> = {};
 	let onSync: (() => any) | null = null;
 	let selected = opts.selected ?? '';
 	const record = (name: string) => async (...args: any[]) => { calls.push({ name, args }); };
@@ -110,23 +114,30 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				create: async (id: string) => { calls.push({ name: 'panels.create', args: [id] }); return 'panel'; },
 				setHtml: record('panels.setHtml'),
 				addScript: record('panels.addScript'),
-				onMessage: async (_h: string, cb: any) => { onMessage = cb; },
+				onMessage: async (h: string, cb: any) => { onMessage[h] = cb; },
 				postMessage: (_h: string, msg: any) => { posted.push(msg); },
 				visible: async () => true,
 				show: record('panels.show'),
 			},
 			menuItems: { create: record('menuItems.create') },
+			toolbarButtons: { create: record('toolbarButtons.create') },
 			dialogs: {
+				create: async (id: string) => id,
+				setFitToContent: record('dialogs.setFitToContent'),
+				setButtons: record('dialogs.setButtons'),
+				setHtml: record('dialogs.setHtml'),
+				addScript: record('dialogs.addScript'),
+				open: async () => ({ id: 'cancel' }),
 				showMessageBox: async (message: string) => { calls.push({ name: 'showMessageBox', args: [message] }); return answers.shift() ?? 0; },
 				showToast: record('showToast'),
 			},
 		},
 	};
 	let tick: (() => Promise<void>) | null = null;
-	const deps = { every: (fn: () => Promise<void>) => { tick = fn; } };
+	const deps = { every: (fn: () => Promise<void>) => { tick = fn; }, platform: opts.platform };
 	return {
 		api, deps, calls, writes, commands, posted, settings, meta, folders,
-		send: (msg: any) => (onMessage as any)(msg),
+		send: (msg: any) => onMessage.panel(msg),
 		sync: () => (onSync as any)(),
 		tick: () => (tick as any)(),
 		externalChange: (id: string, change: any) => { Object.assign(folders.get(id), change); folders.get(id).updated_time = ++clock; },
@@ -171,6 +182,41 @@ describe('setup', () => {
 		const f = await start();
 		await f.commands[TOGGLE_COMMAND].execute();
 		expect(f.calls.find(c => c.name === 'panels.show')?.args).toEqual(['panel', false]);
+	});
+});
+
+describe('features', () => {
+	test('every feature has a public on/off switch: the tree is on, the timestamp is off', async () => {
+		const f = await start();
+		const registered = f.calls.find(c => c.name === 'registerSettings')?.args[0];
+		expect(registered[TREE_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: true, public: true });
+		expect(registered[TIMESTAMP_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: false, public: true });
+	});
+
+	test('the timestamp is off by default: no command, no button', async () => {
+		const f = await start();
+		expect(f.commands[STAMP_COMMAND]).toBeUndefined();
+		expect(f.calls.some(c => c.name === 'toolbarButtons.create')).toBe(false);
+	});
+
+	test('switched on, the timestamp command and button exist next to the tree', async () => {
+		const f = await start({ values: { [TIMESTAMP_SETTING]: true } });
+		expect(f.commands[STAMP_COMMAND]).toBeDefined();
+		expect(f.calls.some(c => c.name === 'toolbarButtons.create')).toBe(true);
+		expect(f.commands[TOGGLE_COMMAND]).toBeDefined();
+	});
+
+	test('the tree switched off: no panel, no tree commands', async () => {
+		const f = await start({ values: { [TREE_SETTING]: false } });
+		expect(f.calls.some(c => c.name === 'panels.create')).toBe(false);
+		expect(f.commands[TOGGLE_COMMAND]).toBeUndefined();
+	});
+
+	test('on mobile there is no tree (desktop only), but the timestamp works', async () => {
+		const f = await start({ platform: 'mobile', values: { [TIMESTAMP_SETTING]: true } });
+		expect(f.calls.some(c => c.name === 'panels.create')).toBe(false);
+		expect(f.commands[TOGGLE_COMMAND]).toBeUndefined();
+		expect(f.commands[STAMP_COMMAND]).toBeDefined();
 	});
 });
 

@@ -5,6 +5,7 @@ import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
 import { ancestorIds, buildView, FolderEntry, liveFolders, signature } from './view';
 import { DropPosition } from './folderTree';
+import { Deps as TimestampDeps, setupTimestamp } from './timestamp/feature';
 
 export const PLUGIN_ID = 'io.github.notdirk.notebook-multitool';
 export const PANEL_ID = 'notebookMultitool.panel';
@@ -14,6 +15,8 @@ export const UNDO_COMMAND = 'notebookMultitool.undo';
 export const REMOVE_DATA_COMMAND = 'notebookMultitool.removeData';
 export const CONFIRM_SETTING = 'notebookMultitool.confirmMove';
 export const EXPANDED_SETTING = 'notebookMultitool.expanded';
+export const TREE_SETTING = 'notebookMultitool.feature.tree';
+export const TIMESTAMP_SETTING = 'notebookMultitool.feature.timestamp';
 
 /** How often the panel checks for changes made elsewhere (sync, Joplin's sidebar). */
 export const POLL_MS = 2000;
@@ -26,6 +29,9 @@ type PluginApi = Pick<Joplin, 'settings' | 'commands' | 'views' | 'workspace' | 
 export interface Deps {
 	/** Runs fn repeatedly; replaced in tests. */
 	every?: (fn: () => Promise<void>, ms: number) => void;
+	/** From joplin.versionInfo(); the tree needs the desktop app. */
+	platform?: 'desktop' | 'mobile';
+	timestamp?: TimestampDeps;
 }
 
 interface Loaded {
@@ -38,9 +44,7 @@ const webviewTexts = (t: Messages) =>
 	Object.fromEntries(Object.entries(t).filter(([, v]) => typeof v !== 'function'));
 
 export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<void> {
-	const every = deps.every ?? ((fn, ms) => { setInterval(() => { void fn(); }, ms); });
 	const t = messagesFor(await joplin.settings.globalValue('locale'));
-	const texts = webviewTexts(t);
 
 	await joplin.settings.registerSection(SECTION, {
 		label: t.sectionLabel,
@@ -48,6 +52,23 @@ export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<v
 		description: t.sectionDescription,
 	});
 	await joplin.settings.registerSettings({
+		// Feature switches (read at start: a change takes effect after a restart).
+		[TREE_SETTING]: {
+			value: true,
+			type: SettingItemType.Bool,
+			public: true,
+			section: SECTION,
+			label: t.featureTreeLabel,
+			description: t.featureTreeDescription,
+		},
+		[TIMESTAMP_SETTING]: {
+			value: false,
+			type: SettingItemType.Bool,
+			public: true,
+			section: SECTION,
+			label: t.featureTimestampLabel,
+			description: t.featureTimestampDescription,
+		},
 		[CONFIRM_SETTING]: {
 			value: true,
 			type: SettingItemType.Bool,
@@ -66,6 +87,16 @@ export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<v
 			label: 'Expanded notebooks',
 		},
 	});
+
+	const desktop = (deps.platform ?? 'desktop') === 'desktop';
+	if (desktop && (await joplin.settings.value(TREE_SETTING)) !== false) await setupTree(joplin, t, deps);
+	if (await joplin.settings.value(TIMESTAMP_SETTING)) await setupTimestamp(joplin, SECTION, deps.timestamp);
+}
+
+/** The notebook tree panel with synced order, favorites and colors (desktop). */
+async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<void> {
+	const every = deps.every ?? ((fn, ms) => { setInterval(() => { void fn(); }, ms); });
+	const texts = webviewTexts(t);
 
 	// ---- State -------------------------------------------------------------
 	const undoStack: Change[][] = [];
