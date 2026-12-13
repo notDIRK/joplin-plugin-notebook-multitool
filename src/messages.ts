@@ -13,6 +13,11 @@ export interface Messages {
 	featureTreeDescription: string;
 	featureTimestampLabel: string;
 	featureTimestampDescription: string;
+	featureStyleLabel: string;
+	featureStyleDescription: string;
+	styleAccentLabel: string;
+	styleAccentDescription: string;
+	toggleStyle: string;
 	confirmMoveLabel: string;
 	confirmMoveDescription: string;
 	confirmMove: (notebook: string, target: string) => string;
@@ -47,6 +52,11 @@ const en: Messages = {
 	featureTreeDescription: 'Panel with your own notebook order, favorites and colors (desktop only). Takes effect after restarting Joplin.',
 	featureTimestampLabel: 'Timestamp',
 	featureTimestampDescription: 'Inserts a configurable stamp at the cursor: toolbar button, Ctrl+Alt+D, Edit menu. Works on desktop and mobile. Takes effect after restarting Joplin. Uninstall the plugin Insert Timestamp first, it does the same.',
+	featureStyleLabel: 'notDIRK style',
+	featureStyleDescription: 'Colours Joplin in the notDIRK style: near-black, cyan and magenta (desktop only). Follows Joplin\'s light or dark theme; for "follow the system" turn on Joplin\'s Appearance setting "Automatically switch theme to match system theme". Changes at once, no restart. Do not combine with other theme plugins.',
+	styleAccentLabel: 'notDIRK style: accent from the notebook colour',
+	styleAccentDescription: 'The note title line and headings take the colour of the note\'s notebook (set in the notebook tree).',
+	toggleStyle: 'notDIRK style on/off',
 	confirmMoveLabel: 'Ask before moving a notebook into another one',
 	confirmMoveDescription: 'Changing the order never asks. Every change can be undone.',
 	confirmMove: (notebook, target) => (target ? `Move "${notebook}" into "${target}"?` : `Move "${notebook}" to the top level?`),
@@ -84,6 +94,11 @@ const de: Messages = {
 	featureTreeDescription: 'Panel mit eigener Notizbuch-Reihenfolge, Favoriten und Farben (nur Desktop). Wirkt nach einem Neustart von Joplin.',
 	featureTimestampLabel: 'Zeitstempel',
 	featureTimestampDescription: 'Fügt einen einstellbaren Stempel an der Cursorposition ein: Knopf in der Werkzeugleiste, Strg+Alt+D, Menü Bearbeiten. Läuft auf Desktop und Handy. Wirkt nach einem Neustart von Joplin. Vorher das Plugin Insert Timestamp deinstallieren, es macht dasselbe.',
+	featureStyleLabel: 'notDIRK-Stil',
+	featureStyleDescription: 'Färbt Joplin im notDIRK-Stil: fast Schwarz, Cyan und Magenta (nur Desktop). Folgt Joplins hellem oder dunklem Thema; für „dem System folgen“ in Joplin unter Erscheinungsbild „Automatisch das Erscheinungsbild ändern, damit es mit dem Systemthema übereinstimmt“ einschalten. Wirkt sofort, ohne Neustart. Nicht mit anderen Theme-Plugins kombinieren.',
+	styleAccentLabel: 'notDIRK-Stil: Akzent aus der Notizbuchfarbe',
+	styleAccentDescription: 'Titelzeile und Überschriften der Notiz bekommen die Farbe ihres Notizbuchs (im Notizbuch-Baum gesetzt).',
+	toggleStyle: 'notDIRK-Stil ein/aus',
 	confirmMoveLabel: 'Nachfragen, bevor ein Notizbuch in ein anderes verschoben wird',
 	confirmMoveDescription: 'Beim Umsortieren wird nie gefragt. Jede Änderung lässt sich rückgängig machen.',
 	confirmMove: (notebook, target) => (target ? `„${notebook}“ nach „${target}“ verschieben?` : `„${notebook}“ auf die oberste Ebene verschieben?`),

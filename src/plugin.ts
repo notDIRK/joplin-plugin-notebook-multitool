@@ -1,13 +1,15 @@
 import type Joplin from 'api/Joplin';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
-import { COLORS, META_KEY, ReadMeta, metaFromUserData, readMeta, storedMeta } from './meta';
+import { COLORS, META_KEY, storedMeta } from './meta';
+import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
-import { ancestorIds, buildView, FolderEntry, liveFolders, signature } from './view';
+import { ancestorIds, buildView, signature } from './view';
 import { DropPosition } from './folderTree';
 import { Deps as TimestampDeps, setupTimestamp } from './timestamp/feature';
+import { setupTheme } from './theme/feature';
 
-export const PLUGIN_ID = 'io.github.notdirk.notebook-multitool';
+export { PLUGIN_ID } from './load';
 export const PANEL_ID = 'notebookMultitool.panel';
 export const SECTION = 'notebookMultitool';
 export const TOGGLE_COMMAND = 'notebookMultitool.togglePanel';
@@ -20,11 +22,9 @@ export const TIMESTAMP_SETTING = 'notebookMultitool.feature.timestamp';
 
 /** How often the panel checks for changes made elsewhere (sync, Joplin's sidebar). */
 export const POLL_MS = 2000;
-const PAGE_SIZE = 100;
 const MAX_UNDO = 20;
-const FIELDS = ['id', 'parent_id', 'title', 'updated_time', 'deleted_time', 'share_id', 'user_data'];
 
-type PluginApi = Pick<Joplin, 'settings' | 'commands' | 'views' | 'workspace' | 'data'>;
+type PluginApi = Pick<Joplin, 'settings' | 'commands' | 'views' | 'workspace' | 'data' | 'plugins' | 'window' | 'shouldUseDarkColors'>;
 
 export interface Deps {
 	/** Runs fn repeatedly; replaced in tests. */
@@ -32,11 +32,8 @@ export interface Deps {
 	/** From joplin.versionInfo(); the tree needs the desktop app. */
 	platform?: 'desktop' | 'mobile';
 	timestamp?: TimestampDeps;
-}
-
-interface Loaded {
-	folders: FolderEntry[];
-	metas: Map<string, ReadMeta>;
+	/** Writes the style files; replaced in tests. */
+	writeFile?: (path: string, content: string) => Promise<void>;
 }
 
 /** Labels for the webview: every text that is not a function. */
@@ -69,6 +66,21 @@ export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<v
 			label: t.featureTimestampLabel,
 			description: t.featureTimestampDescription,
 		},
+	});
+
+	const desktop = (deps.platform ?? 'desktop') === 'desktop';
+	// Order = order on the settings page: switches first, then the options.
+	if (desktop) await setupTheme(joplin, SECTION, t, { every: deps.every, writeFile: deps.writeFile });
+	if (desktop && (await joplin.settings.value(TREE_SETTING)) !== false) await setupTree(joplin, t, deps);
+	if (await joplin.settings.value(TIMESTAMP_SETTING)) await setupTimestamp(joplin, SECTION, deps.timestamp);
+}
+
+/** The notebook tree panel with synced order, favorites and colors (desktop). */
+async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<void> {
+	const every = deps.every ?? ((fn, ms) => { setInterval(() => { void fn(); }, ms); });
+	const texts = webviewTexts(t);
+
+	await joplin.settings.registerSettings({
 		[CONFIRM_SETTING]: {
 			value: true,
 			type: SettingItemType.Bool,
@@ -88,16 +100,6 @@ export async function setupPlugin(joplin: PluginApi, deps: Deps = {}): Promise<v
 		},
 	});
 
-	const desktop = (deps.platform ?? 'desktop') === 'desktop';
-	if (desktop && (await joplin.settings.value(TREE_SETTING)) !== false) await setupTree(joplin, t, deps);
-	if (await joplin.settings.value(TIMESTAMP_SETTING)) await setupTimestamp(joplin, SECTION, deps.timestamp);
-}
-
-/** The notebook tree panel with synced order, favorites and colors (desktop). */
-async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<void> {
-	const every = deps.every ?? ((fn, ms) => { setInterval(() => { void fn(); }, ms); });
-	const texts = webviewTexts(t);
-
 	// ---- State -------------------------------------------------------------
 	const undoStack: Change[][] = [];
 	let lastSignature = '';
@@ -111,21 +113,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	}
 	const saveExpanded = () => joplin.settings.setValue(EXPANDED_SETTING, JSON.stringify([...expanded]));
 
-	const load = async (): Promise<Loaded> => {
-		const all: FolderEntry[] = [];
-		for (let page = 1; ; page++) {
-			const result = await joplin.data.get(['folders'], { fields: FIELDS, page, limit: PAGE_SIZE });
-			all.push(...(result?.items ?? []));
-			if (!result?.has_more) break;
-		}
-		const folders = liveFolders(all);
-		const metas = new Map<string, ReadMeta>();
-		for (const f of folders) {
-			if (typeof f.user_data === 'string') metas.set(f.id, metaFromUserData(f.user_data, PLUGIN_ID));
-			else metas.set(f.id, readMeta(await joplin.data.userDataGet(ModelType.Folder, f.id, META_KEY)));
-		}
-		return { folders, metas };
-	};
+	const load = () => loadFolders(joplin);
 
 	const selectedId = async (): Promise<string> => {
 		try {

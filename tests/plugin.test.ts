@@ -1,5 +1,6 @@
 import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING } from '../src/plugin';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
+import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
 
 interface Folder { id: string; parent_id: string; title: string; deleted_time?: number; share_id?: string; meta?: any }
@@ -58,7 +59,11 @@ function fakeJoplin(opts: FakeOpts = {}) {
 			value: async (key: string) => settings[key],
 			setValue: async (key: string, value: any) => { settings[key] = value; },
 			globalValue: async (key: string) => (key === 'locale' ? opts.locale ?? 'en_GB' : undefined),
+			onChange: async () => undefined,
 		},
+		plugins: { dataDir: async () => '/data' },
+		window: { loadChromeCssFile: record('loadChromeCssFile'), loadNoteCssFile: record('loadNoteCssFile') },
+		shouldUseDarkColors: async () => true,
 		commands: {
 			register: async (cmd: any) => { commands[cmd.name] = cmd; },
 			execute: async (name: string, ...args: any[]) => {
@@ -69,6 +74,8 @@ function fakeJoplin(opts: FakeOpts = {}) {
 		workspace: {
 			selectedFolder: async () => (selected ? { id: selected } : null),
 			onSyncComplete: async (cb: any) => { onSync = cb; },
+			onNoteSelectionChange: async () => undefined,
+			selectedNote: async () => null,
 		},
 		data: {
 			get: async (path: string[], query: any) => {
@@ -134,7 +141,10 @@ function fakeJoplin(opts: FakeOpts = {}) {
 		},
 	};
 	let tick: (() => Promise<void>) | null = null;
-	const deps = { every: (fn: () => Promise<void>) => { tick = fn; }, platform: opts.platform };
+	// Every repeating job (tree refresh, style check) runs on tick().
+	const jobs: (() => Promise<void>)[] = [];
+	tick = async () => { for (const job of jobs) await job(); };
+	const deps = { every: (fn: () => Promise<void>) => { jobs.push(fn); }, platform: opts.platform, writeFile: async () => undefined };
 	return {
 		api, deps, calls, writes, commands, posted, settings, meta, folders,
 		send: (msg: any) => onMessage.panel(msg),
@@ -172,7 +182,7 @@ describe('setup', () => {
 
 	test('the confirm setting is public and on; the expanded state is local and hidden', async () => {
 		const f = await start();
-		const registered = f.calls.find(c => c.name === 'registerSettings')?.args[0];
+		const registered = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
 		expect(registered[CONFIRM_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: true, public: true });
 		expect(registered[EXPANDED_SETTING]).toMatchObject({ public: false });
 		expect(registered[EXPANDED_SETTING].isGlobal).not.toBe(true);
@@ -193,6 +203,15 @@ describe('features', () => {
 		expect(registered[TIMESTAMP_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: false, public: true });
 	});
 
+	test('the feature switches come first in the settings, then the options', async () => {
+		const f = await start({ values: { [TIMESTAMP_SETTING]: true } });
+		const order = f.calls.filter(c => c.name === 'registerSettings').flatMap(c => Object.keys(c.args[0]));
+		const pos = (k: string) => order.indexOf(k);
+		expect(pos(TREE_SETTING)).toBeLessThan(pos(TIMESTAMP_SETTING));
+		expect(pos(TIMESTAMP_SETTING)).toBeLessThan(pos(THEME_SETTING));
+		expect(pos(THEME_SETTING)).toBeLessThan(pos(CONFIRM_SETTING));
+	});
+
 	test('the timestamp is off by default: no command, no button', async () => {
 		const f = await start();
 		expect(f.commands[STAMP_COMMAND]).toBeUndefined();
@@ -210,6 +229,19 @@ describe('features', () => {
 		const f = await start({ values: { [TREE_SETTING]: false } });
 		expect(f.calls.some(c => c.name === 'panels.create')).toBe(false);
 		expect(f.commands[TOGGLE_COMMAND]).toBeUndefined();
+	});
+
+	test('the notDIRK style exists on desktop, off by default, with a View menu command', async () => {
+		const f = await start();
+		const all = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
+		expect(all[THEME_SETTING]).toMatchObject({ value: false, public: true });
+		expect(f.commands[TOGGLE_STYLE_COMMAND]).toBeDefined();
+		expect(f.calls.some(c => c.name === 'loadChromeCssFile')).toBe(false);
+	});
+
+	test('on mobile there is no notDIRK style (the window API is desktop only)', async () => {
+		const f = await start({ platform: 'mobile' });
+		expect(f.commands[TOGGLE_STYLE_COMMAND]).toBeUndefined();
 	});
 
 	test('on mobile there is no tree (desktop only), but the timestamp works', async () => {
