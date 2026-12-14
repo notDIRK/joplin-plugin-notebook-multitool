@@ -104,3 +104,36 @@ describe('icon (0.3)', () => {
 		expect(v.favorites[0].icon).toBe('💼');
 	});
 });
+
+describe('notes in the tree (0.3)', () => {
+	const notes = new Map([
+		['w', [{ id: 'n1', title: 'Kick-off', is_todo: 0 }, { id: 'n2', title: 'Call', is_todo: 1, todo_completed: 5 }]],
+		['p', []],
+	]);
+	const withNotes = (expanded: string[], selectedNote = '') =>
+		buildView(folders, new Map(), new Set(expanded), '', { notes, selectedNoteId: selectedNote });
+
+	test('an expanded notebook shows its notes after its child notebooks, one level deeper', () => {
+		const rows = withNotes(['w']).rows;
+		expect(rows.map(r => [r.id, r.kind, r.depth])).toEqual([
+			['p', 'folder', 0], ['w', 'folder', 0], ['w2', 'folder', 1], ['w1', 'folder', 1], ['n1', 'note', 1], ['n2', 'note', 1],
+		]);
+		expect(rows.find(r => r.id === 'n2')).toMatchObject({ todo: true, done: true, parentId: 'w' });
+		expect(rows.find(r => r.id === 'n1')).toMatchObject({ todo: false, done: false, hasChildren: false });
+	});
+
+	test('with notes shown, a leaf notebook can be opened until it is known to be empty', () => {
+		const rows = buildView(folders, new Map(), new Set(), '', { notes: new Map([['p', []]]), showNotes: true }).rows;
+		expect(rows.find(r => r.id === 'p')?.hasChildren).toBe(false);
+		const unknown = buildView(folders, new Map(), new Set(), '', { notes: new Map(), showNotes: true }).rows;
+		expect(unknown.find(r => r.id === 'p')?.hasChildren).toBe(true);
+	});
+
+	test('without notes shown, leaf notebooks have no twisty as before', () => {
+		expect(view().rows.find(r => r.id === 'p')?.hasChildren).toBe(false);
+	});
+
+	test('the open note is marked', () => {
+		expect(withNotes(['w'], 'n1').rows.find(r => r.id === 'n1')?.selected).toBe(true);
+	});
+});

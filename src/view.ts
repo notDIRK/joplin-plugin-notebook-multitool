@@ -12,9 +12,23 @@ export interface FolderEntry {
 	user_data?: string;
 }
 
-/** One visible line of the panel tree. */
-export interface ViewRow {
+/** A note as the data API returns it (only the fields the tree needs). */
+export interface NoteEntry {
 	id: string;
+	title: string;
+	is_todo?: number;
+	todo_completed?: number;
+}
+
+/** One visible line of the panel tree: a notebook or (0.3) a note. */
+export interface ViewRow {
+	kind: 'folder' | 'note';
+	id: string;
+	/** Notes only: the notebook the note is in. */
+	parentId?: string;
+	/** Notes only: to-do and done. */
+	todo?: boolean;
+	done?: boolean;
 	title: string;
 	depth: number;
 	hasChildren: boolean;
@@ -46,7 +60,19 @@ export function liveFolders(folders: FolderEntry[]): FolderEntry[] {
 	return folders.filter(f => !f.deleted_time);
 }
 
-export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expanded: Set<string>, selectedId: string): View {
+export interface ViewOptions {
+	/** Notes of the notebooks whose notes are loaded, already sorted. */
+	notes?: Map<string, NoteEntry[]>;
+	/** Notes are shown in the tree; defaults to true when notes are given. */
+	showNotes?: boolean;
+	selectedNoteId?: string;
+}
+
+export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expanded: Set<string>, selectedId: string, options: ViewOptions = {}): View {
+	const notes = options.notes ?? new Map<string, NoteEntry[]>();
+	const showNotes = options.showNotes ?? !!options.notes;
+	/** True if the notebook has notes, or may have (not loaded yet). */
+	const mayHaveNotes = (id: string) => showNotes && (!notes.has(id) || (notes.get(id) as NoteEntry[]).length > 0);
 	const tree = buildFolderTree(folders.map(f => ({ id: f.id, parent_id: f.parent_id, title: f.title, order: metas.get(f.id)?.order })));
 	const rows: ViewRow[] = [];
 	const favorites: Favorite[] = [];
@@ -56,13 +82,15 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 			const meta = metas.get(node.id) ?? {};
 			const color = meta.color ?? inherited;
 			const isOpen = expanded.has(node.id);
+			const hasChildren = node.children.length > 0 || mayHaveNotes(node.id);
 			if (visible) {
 				rows.push({
+					kind: 'folder',
 					id: node.id,
 					title: node.title,
 					depth,
-					hasChildren: node.children.length > 0,
-					expanded: isOpen && node.children.length > 0,
+					hasChildren,
+					expanded: isOpen && hasChildren,
 					color,
 					ownColor: meta.color,
 					icon: meta.icon,
@@ -72,6 +100,24 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 			}
 			if (meta.favorite) favorites.push({ id: node.id, title: node.title, path: path.join(' / '), color, icon: meta.icon });
 			walk(node.children, depth + 1, color, [...path, node.title], visible && isOpen);
+			if (visible && isOpen && showNotes) {
+				for (const note of notes.get(node.id) ?? []) {
+					rows.push({
+						kind: 'note',
+						id: note.id,
+						parentId: node.id,
+						title: note.title,
+						depth: depth + 1,
+						hasChildren: false,
+						expanded: false,
+						color,
+						favorite: false,
+						selected: note.id === options.selectedNoteId,
+						todo: !!note.is_todo,
+						done: !!note.is_todo && !!note.todo_completed,
+					});
+				}
+			}
 		}
 	};
 	walk(tree, 0, undefined, [], true);

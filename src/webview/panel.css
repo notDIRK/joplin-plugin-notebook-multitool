@@ -74,3 +74,6 @@ body { margin: 0; }
 }
 .nm-icon-item:hover, .nm-icon-item:focus { background: var(--joplin-background-color-hover3, #eee); outline: none; }
 .nm-icon-item[aria-current="true"] { border-color: currentColor; }
+.nm-note { opacity: 0.92; }
+.nm-note-icon { font-size: 0.9em; opacity: 0.8; }
+.nm-done { text-decoration: line-through; opacity: 0.65; }

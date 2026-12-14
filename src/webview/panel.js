@@ -8,6 +8,8 @@
 	let state = null;
 	let focusedId = '';
 	let dragId = '';
+	/** 'folder' or 'note': what is being dragged. */
+	let dragKind = '';
 	let menu = null;
 	/** A state that came in while dragging; drawn when the drag ends. */
 	let pending = null;
@@ -122,6 +124,7 @@
 		li.style.paddingLeft = `${4 + row.depth * 14}px`;
 		if (row.selected) li.classList.add('nm-selected');
 		if (row.color && state.colors[row.color]) li.style.setProperty('--nm-color', state.colors[row.color]);
+		if (row.kind === 'note') return noteItem(li, row);
 
 		const twisty = el('span', 'nm-twisty', row.hasChildren ? (row.expanded ? '▾' : '▸') : '');
 		twisty.setAttribute('aria-hidden', 'true');
@@ -141,6 +144,7 @@
 
 		li.addEventListener('dragstart', (e) => {
 			dragId = row.id;
+			dragKind = 'folder';
 			e.dataTransfer.effectAllowed = 'move';
 			e.dataTransfer.setData('text/plain', row.id);
 			li.classList.add('nm-dragging');
@@ -154,7 +158,7 @@
 			if (!dragId || dragId === row.id) return;
 			e.preventDefault();
 			e.dataTransfer.dropEffect = 'move';
-			const where = zone(li, e.clientY);
+			const where = dragKind === 'note' ? 'inside' : zone(li, e.clientY);
 			if (li.dataset.where !== where) {
 				clearDropMarks();
 				li.dataset.where = where;
@@ -167,10 +171,42 @@
 		li.addEventListener('drop', (e) => {
 			e.preventDefault();
 			const id = dragId;
+			const kind = dragKind;
 			const where = zone(li, e.clientY);
 			dragId = '';
+			dragKind = '';
 			clearDropMarks();
-			if (id && id !== row.id) send({ type: 'drop', dragId: id, targetId: row.id, where });
+			if (id && kind === 'note') send({ type: 'moveNote', noteId: id, targetId: row.id });
+			else if (id && id !== row.id) send({ type: 'drop', dragId: id, targetId: row.id, where });
+		});
+		return li;
+	}
+
+	/** A note: opens on click, can be dragged onto a notebook, is not a drop target. */
+	function noteItem(li, row) {
+		li.classList.add('nm-note');
+		li.appendChild(el('span', 'nm-twisty', ''));
+		const icon = el('span', 'nm-icon nm-note-icon', row.todo ? (row.done ? '☑' : '☐') : '📄');
+		icon.setAttribute('aria-hidden', 'true');
+		li.appendChild(icon);
+		const label = el('span', 'nm-label', row.title || state.t.untitled);
+		if (row.done) label.classList.add('nm-done');
+		li.appendChild(label);
+		li.addEventListener('click', () => { focusedId = row.id; send({ type: 'openNote', id: row.id }); });
+		li.addEventListener('focus', () => { focusedId = row.id; });
+		li.addEventListener('contextmenu', (e) => e.preventDefault());
+		li.addEventListener('dragstart', (e) => {
+			dragId = row.id;
+			dragKind = 'note';
+			e.dataTransfer.effectAllowed = 'move';
+			e.dataTransfer.setData('text/plain', row.id);
+			li.classList.add('nm-dragging');
+		});
+		li.addEventListener('dragend', () => {
+			dragId = '';
+			dragKind = '';
+			clearDropMarks();
+			if (pending) { const next = pending; pending = null; render(next); }
 		});
 		return li;
 	}
@@ -212,11 +248,22 @@
 		const sibling = (step) => {
 			for (let i = index + step; i >= 0 && i < rows.length; i += step) {
 				if (rows[i].depth < row.depth) return null;
-				if (rows[i].depth === row.depth) return rows[i];
+				if (rows[i].depth === row.depth && rows[i].kind !== 'note') return rows[i];
 			}
 			return null;
 		};
 		let handled = true;
+		if (row.kind === 'note') {
+			if (e.key === 'Enter' || e.key === ' ') send({ type: 'openNote', id: row.id });
+			else if (e.key === 'ArrowDown' && rows[index + 1]) focusRow(rows[index + 1].id);
+			else if (e.key === 'ArrowUp' && rows[index - 1]) focusRow(rows[index - 1].id);
+			else if (e.key === 'ArrowLeft') { const p = parentIndex(); if (p >= 0) focusRow(rows[p].id); }
+			else if (e.key === 'Home') focusRow(rows[0].id);
+			else if (e.key === 'End') focusRow(rows[rows.length - 1].id);
+			else handled = false;
+			if (handled) e.preventDefault();
+			return;
+		}
 		if (e.altKey && e.key === 'ArrowUp') {
 			const prev = sibling(-1);
 			if (prev) send({ type: 'drop', dragId: row.id, targetId: prev.id, where: 'before' });

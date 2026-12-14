@@ -4,7 +4,8 @@ import { COLORS, ICONS, META_KEY, storedMeta } from './meta';
 import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
-import { ancestorIds, buildView, signature } from './view';
+import { ancestorIds, buildView, FolderEntry, signature } from './view';
+import { loadNotes, SortedNote } from './notes';
 import { DropPosition } from './folderTree';
 import { Deps as TimestampDeps, setupTimestamp } from './timestamp/feature';
 import { setupTheme } from './theme/feature';
@@ -19,6 +20,7 @@ export const CONFIRM_SETTING = 'notebookMultitool.confirmMove';
 export const EXPANDED_SETTING = 'notebookMultitool.expanded';
 export const TREE_SETTING = 'notebookMultitool.feature.tree';
 export const TIMESTAMP_SETTING = 'notebookMultitool.feature.timestamp';
+export const SHOW_NOTES_SETTING = 'notebookMultitool.showNotes';
 
 /** How often the panel checks for changes made elsewhere (sync, Joplin's sidebar). */
 export const POLL_MS = 2000;
@@ -89,6 +91,14 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			label: t.confirmMoveLabel,
 			description: t.confirmMoveDescription,
 		},
+		[SHOW_NOTES_SETTING]: {
+			value: true,
+			type: SettingItemType.Bool,
+			public: true,
+			section: SECTION,
+			label: t.showNotesLabel,
+			description: t.showNotesDescription,
+		},
 		// Which notebooks are open in the tree. Per device on purpose: it is a view
 		// state, and syncing it would make devices fight over it.
 		[EXPANDED_SETTING]: {
@@ -101,7 +111,14 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	});
 
 	// ---- State -------------------------------------------------------------
-	const undoStack: Change[][] = [];
+	/** A note moved to another notebook (0.3). */
+	interface NoteMove { note: string; from: string; to: string }
+	type UndoEntry = Change[] | NoteMove;
+	const undoStack: UndoEntry[] = [];
+	const remember = (entry: UndoEntry) => {
+		undoStack.push(entry);
+		if (undoStack.length > MAX_UNDO) undoStack.shift();
+	};
 	let lastSignature = '';
 	let lastSelected = '';
 	let expanded = new Set<string>();
@@ -123,18 +140,54 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		}
 	};
 
-	const state = async (notice = '', data?: Loaded) => {
+	const selectedNoteId = async (): Promise<string> => {
+		try {
+			return (await joplin.workspace.selectedNote())?.id ?? '';
+		} catch {
+			return '';
+		}
+	};
+
+	/** Expanded notebooks whose parents are all expanded too: their notes are on screen. */
+	const openFolders = (folders: FolderEntry[]): string[] =>
+		folders.filter(f => expanded.has(f.id) && ancestorIds(folders, f.id).every(id => expanded.has(id))).map(f => f.id);
+
+	interface Snapshot { loaded: Loaded; notes: Map<string, SortedNote[]> | undefined; selected: string; selectedNote: string; sig: string }
+
+	/** Everything the panel shows, and a signature that changes when any of it does. */
+	const snapshot = async (data?: Loaded): Promise<Snapshot> => {
 		const loaded = data ?? (await load());
 		const selected = await selectedId();
+		const showNotes = (await joplin.settings.value(SHOW_NOTES_SETTING)) !== false;
+		let notes: Map<string, SortedNote[]> | undefined;
+		let selectedNote = '';
+		if (showNotes) {
+			const sort = {
+				field: String((await joplin.settings.globalValue('notes.sortOrder.field')) ?? 'user_updated_time'),
+				reverse: (await joplin.settings.globalValue('notes.sortOrder.reverse')) !== false,
+			};
+			notes = await loadNotes(joplin, openFolders(loaded.folders), sort);
+			selectedNote = await selectedNoteId();
+		}
+		const noteSig = notes ? JSON.stringify([...notes].map(([id, list]) => [id, list.map(n => [n.id, n.title, n.is_todo, n.todo_completed])])) : '-';
+		return { loaded, notes, selected, selectedNote, sig: `${signature(loaded.folders, selected)}\n${selectedNote}\n${noteSig}` };
+	};
+
+	const state = async (notice = '', snap?: Snapshot) => {
+		let current = snap ?? (await snapshot());
+		const { loaded, selected } = current;
 		if (selected && selected !== lastSelected) {
 			const before = expanded.size;
 			for (const id of ancestorIds(loaded.folders, selected)) expanded.add(id);
-			if (expanded.size !== before) await saveExpanded();
+			if (expanded.size !== before) {
+				await saveExpanded();
+				current = await snapshot(loaded);
+			}
 		}
 		lastSelected = selected;
-		lastSignature = signature(loaded.folders, selected);
+		lastSignature = current.sig;
 		const metas = new Map([...loaded.metas].map(([id, r]) => [id, r.meta]));
-		const view = buildView(loaded.folders, metas, expanded, selected);
+		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote });
 		return { ...view, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
@@ -176,8 +229,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		if ('error' in plan) return errorText(plan.error);
 		const failed = await apply(plan.changes);
 		if (failed) return failed;
-		undoStack.push(plan.changes);
-		if (undoStack.length > MAX_UNDO) undoStack.shift();
+		remember(plan.changes);
 		return '';
 	};
 
@@ -189,9 +241,37 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	const sameState = (a: Change['before'] | null, b: Change['before']) =>
 		!!a && a.parent_id === b.parent_id && JSON.stringify(storedMeta(a.meta)) === JSON.stringify(storedMeta(b.meta));
 
+	const noteParent = async (id: string): Promise<{ title: string; parent_id: string } | null> => {
+		try {
+			const note = await joplin.data.get(['notes', id], { fields: ['id', 'title', 'parent_id'] });
+			return note && typeof note.parent_id === 'string' ? { title: String(note.title ?? ''), parent_id: note.parent_id } : null;
+		} catch {
+			return null;
+		}
+	};
+
+	const moveNote = async (id: string, parentId: string): Promise<string> => {
+		try {
+			await joplin.data.put(['notes', id], null, { parent_id: parentId });
+			return '';
+		} catch (error) {
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+	};
+
 	const undo = async (): Promise<string> => {
 		const last = undoStack[undoStack.length - 1];
 		if (!last) return t.undoNothing;
+		if (!Array.isArray(last)) {
+			const note = await noteParent(last.note);
+			if (!note || note.parent_id !== last.to) {
+				undoStack.pop();
+				return t.undoStale;
+			}
+			const failed = await moveNote(last.note, last.from);
+			if (!failed) undoStack.pop();
+			return failed;
+		}
 		const data = await load();
 		if (!last.every(c => sameState(currentState(data, c.id), c.after))) {
 			undoStack.pop();
@@ -218,6 +298,10 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			await joplin.commands.execute('openFolder', String(msg.id ?? ''));
 			return '';
 		},
+		openNote: async msg => {
+			await joplin.commands.execute('openNote', String(msg.id ?? ''));
+			return '';
+		},
 		drop: async msg => {
 			const where: DropPosition = ['before', 'after', 'inside'].includes(msg.where) ? msg.where : 'after';
 			// Plan on fresh data: a sync may have changed the tree since the panel was drawn.
@@ -234,6 +318,25 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 				await saveExpanded();
 			}
 			return notice;
+		},
+		moveNote: async msg => {
+			const data = await load();
+			const target = data.folders.find(f => f.id === String(msg.targetId ?? ''));
+			const id = String(msg.noteId ?? '');
+			const note = await noteParent(id);
+			if (!target || !note) return t.noticeInvalid;
+			if (note.parent_id === target.id) return '';
+			const from = data.folders.find(f => f.id === note.parent_id);
+			if ((from?.share_id || '') !== (target.share_id || '')) return t.noticeShared;
+			if (await joplin.settings.value(CONFIRM_SETTING)) {
+				if ((await joplin.views.dialogs.showMessageBox(t.confirmMove(note.title, target.title))) !== 0) return '';
+			}
+			const failed = await moveNote(id, target.id);
+			if (failed) return failed;
+			remember({ note: id, from: note.parent_id, to: target.id });
+			expanded.add(target.id);
+			await saveExpanded();
+			return '';
 		},
 		favorite: async msg => {
 			const data = await load();
@@ -278,9 +381,9 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	}));
 
 	const push = () => serial(async () => {
-		const data = await load();
-		if (signature(data.folders, await selectedId()) === lastSignature) return;
-		joplin.views.panels.postMessage(panel, { type: 'state', state: await state('', data) });
+		const snap = await snapshot();
+		if (snap.sig === lastSignature) return;
+		joplin.views.panels.postMessage(panel, { type: 'state', state: await state('', snap) });
 	});
 
 	every(async () => {
@@ -291,6 +394,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		}
 	}, POLL_MS);
 	await joplin.workspace.onSyncComplete(() => push());
+	await joplin.workspace.onNoteSelectionChange(() => push());
 
 	// ---- Commands ------------------------------------------------------------
 	await joplin.commands.register({

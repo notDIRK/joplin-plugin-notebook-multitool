@@ -1,4 +1,4 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING } from '../src/plugin';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
@@ -19,6 +19,11 @@ interface FakeOpts {
 	/** Stored setting values, e.g. feature switches. */
 	values?: Record<string, any>;
 	platform?: 'desktop' | 'mobile';
+	/** Notes (0.3). */
+	notes?: { id: string; parent_id: string; title: string; is_todo?: number; deleted_time?: number }[];
+	selectedNote?: string;
+	/** Joplin's global settings, e.g. the note sort order. */
+	globals?: Record<string, any>;
 }
 
 function fakeJoplin(opts: FakeOpts = {}) {
@@ -46,6 +51,9 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	const onMessage: Record<string, (msg: any) => Promise<any>> = {};
 	let onSync: (() => any) | null = null;
 	let selected = opts.selected ?? '';
+	let selectedNote = opts.selectedNote ?? '';
+	const notes = new Map<string, any>((opts.notes ?? []).map(n => [n.id, { is_todo: 0, todo_completed: 0, deleted_time: 0, user_updated_time: 1, ...n }]));
+	const noteGets: string[] = [];
 	const record = (name: string) => async (...args: any[]) => { calls.push({ name, args }); };
 	const meta = (id: string) => {
 		const ud = folders.get(id).user_data;
@@ -58,7 +66,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 			registerSettings: record('registerSettings'),
 			value: async (key: string) => settings[key],
 			setValue: async (key: string, value: any) => { settings[key] = value; },
-			globalValue: async (key: string) => (key === 'locale' ? opts.locale ?? 'en_GB' : undefined),
+			globalValue: async (key: string) => (key === 'locale' ? opts.locale ?? 'en_GB' : opts.globals?.[key]),
 			onChange: async () => undefined,
 		},
 		plugins: { dataDir: async () => '/data' },
@@ -69,16 +77,31 @@ function fakeJoplin(opts: FakeOpts = {}) {
 			execute: async (name: string, ...args: any[]) => {
 				calls.push({ name: `execute:${name}`, args });
 				if (name === 'openFolder') selected = args[0];
+				if (name === 'openNote') selectedNote = args[0];
 			},
 		},
 		workspace: {
 			selectedFolder: async () => (selected ? { id: selected } : null),
 			onSyncComplete: async (cb: any) => { onSync = cb; },
 			onNoteSelectionChange: async () => undefined,
-			selectedNote: async () => null,
+			selectedNote: async () => (selectedNote ? { id: selectedNote } : null),
 		},
 		data: {
 			get: async (path: string[], query: any) => {
+				if (path.length === 3 && path[0] === 'folders' && path[2] === 'notes') {
+					noteGets.push(path[1]);
+					const items = [...notes.values()].filter(n => n.parent_id === path[1]).map(n => {
+						const item: any = {};
+						for (const field of query?.fields ?? Object.keys(n)) item[field] = n[field];
+						return item;
+					});
+					return { items, has_more: false };
+				}
+				if (path.length === 2 && path[0] === 'notes') {
+					const n = notes.get(path[1]);
+					if (!n) throw new Error('Not Found');
+					return { id: n.id, title: n.title, parent_id: n.parent_id };
+				}
 				if (path.length !== 1 || path[0] !== 'folders') throw new Error(`unexpected get ${path}`);
 				const all = [...folders.values()];
 				const limit = query?.limit ?? 100;
@@ -95,6 +118,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 			},
 			put: async (path: string[], _q: any, body: any) => {
 				writes.push({ name: 'put', args: [path, body] });
+				if (path[0] === 'notes') { Object.assign(notes.get(path[1]), body); return; }
 				const f = folders.get(path[1]);
 				Object.assign(f, body);
 				f.updated_time = ++clock;
@@ -146,7 +170,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	tick = async () => { for (const job of jobs) await job(); };
 	const deps = { every: (fn: () => Promise<void>) => { jobs.push(fn); }, platform: opts.platform, writeFile: async () => undefined };
 	return {
-		api, deps, calls, writes, commands, posted, settings, meta, folders,
+		api, deps, calls, writes, commands, posted, settings, meta, folders, notes, noteGets,
 		send: (msg: any) => onMessage.panel(msg),
 		sync: () => (onSync as any)(),
 		tick: () => (tick as any)(),
@@ -491,6 +515,117 @@ describe('icon (0.3)', () => {
 	test('text instead of an emoji is refused', async () => {
 		const f = await start();
 		const state = await f.send({ type: 'icon', id: 'p', icon: 'Hallo' });
+		expect(f.writes).toEqual([]);
+		expect(state.notice).toBe(state.t.noticeInvalid);
+	});
+});
+
+describe('notes in the tree (0.3)', () => {
+	const notes = [
+		{ id: 'n1', parent_id: 'w', title: 'Kick-off', user_updated_time: 5 },
+		{ id: 'n2', parent_id: 'w', title: 'Agenda', user_updated_time: 9 },
+		{ id: 'n3', parent_id: 'p', title: 'Private note' },
+		{ id: 'nx', parent_id: 'w', title: 'Deleted', deleted_time: 3 },
+	];
+
+	test('a public setting, on by default', async () => {
+		const f = await start();
+		const all = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
+		expect(all[SHOW_NOTES_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: true, public: true });
+	});
+
+	test("expanding a notebook shows its notes after its child notebooks, sorted like Joplin's list", async () => {
+		const f = await start({ notes, globals: { 'notes.sortOrder.field': 'user_updated_time', 'notes.sortOrder.reverse': true } });
+		const state = await f.send({ type: 'toggle', id: 'w' });
+		expect(state.rows.map((r: any) => [r.id, r.kind])).toEqual([
+			['a', 'folder'], ['p', 'folder'], ['w', 'folder'], ['w1', 'folder'], ['n2', 'note'], ['n1', 'note'],
+		]);
+	});
+
+	test('only notes of expanded notebooks are loaded', async () => {
+		const f = await start({ notes });
+		f.noteGets.length = 0;
+		await f.send({ type: 'toggle', id: 'w' });
+		expect([...new Set(f.noteGets)]).toEqual(['w']);
+	});
+
+	test('clicking a note opens it, and it is marked', async () => {
+		const f = await start({ notes });
+		await f.send({ type: 'toggle', id: 'w' });
+		const state = await f.send({ type: 'openNote', id: 'n1' });
+		expect(f.calls.find(c => c.name === 'execute:openNote')?.args).toEqual(['n1']);
+		expect(state.rows.find((r: any) => r.id === 'n1').selected).toBe(true);
+	});
+
+	test('a note renamed elsewhere updates the open panel', async () => {
+		const f = await start({ notes });
+		await f.send({ type: 'toggle', id: 'w' });
+		f.notes.get('n1').title = 'Renamed';
+		f.notes.get('n1').updated_time = 99;
+		await f.tick();
+		const last = f.posted[f.posted.length - 1];
+		expect(last.state.rows.find((r: any) => r.id === 'n1').title).toBe('Renamed');
+	});
+
+	test('switched off: no notes are loaded and leaf notebooks have no twisty', async () => {
+		const f = await start({ notes, values: { [SHOW_NOTES_SETTING]: false } });
+		const state = await f.send({ type: 'toggle', id: 'w' });
+		expect(f.noteGets).toEqual([]);
+		expect(state.rows.some((r: any) => r.kind === 'note')).toBe(false);
+		expect(state.rows.find((r: any) => r.id === 'p').hasChildren).toBe(false);
+	});
+});
+
+describe('moving notes (0.3)', () => {
+	const notes = [{ id: 'n1', parent_id: 'w', title: 'Kick-off' }];
+
+	test('a note dropped on a notebook moves there after confirming, and the notebook opens', async () => {
+		const f = await start({ notes, answers: [0] });
+		await f.send({ type: 'toggle', id: 'w' });
+		const state = await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'p' });
+		expect(f.calls.find(c => c.name === 'showMessageBox')?.args[0]).toMatch(/Kick-off[^]*Private/);
+		expect(f.writes).toEqual([{ name: 'put', args: [['notes', 'n1'], { parent_id: 'p' }] }]);
+		expect(state.rows.find((r: any) => r.id === 'n1')?.parentId).toBe('p');
+	});
+
+	test('a note move can be undone, unless the note was moved again meanwhile', async () => {
+		const f = await start({ notes, confirm: false });
+		await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'p' });
+		const state = await f.send({ type: 'undo' });
+		expect(f.notes.get('n1').parent_id).toBe('w');
+		expect(state.canUndo).toBe(false);
+		await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'p' });
+		f.notes.get('n1').parent_id = 'a';
+		const stale = await f.send({ type: 'undo' });
+		expect(f.notes.get('n1').parent_id).toBe('a');
+		expect(stale.notice).toBe(stale.t.undoStale);
+	});
+
+	test('cancelled: nothing is written', async () => {
+		const f = await start({ notes, answers: [1] });
+		await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'p' });
+		expect(f.writes).toEqual([]);
+	});
+
+	test('without the confirm setting it moves at once', async () => {
+		const f = await start({ notes, confirm: false });
+		await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'p' });
+		expect(f.calls.some(c => c.name === 'showMessageBox')).toBe(false);
+		expect(f.notes.get('n1').parent_id).toBe('p');
+	});
+
+	test('into or out of a shared notebook is refused', async () => {
+		const f = await start({ notes, folders: [...basic, { id: 's', parent_id: '', title: 'Shared', share_id: 'S' }] });
+		const state = await f.send({ type: 'moveNote', noteId: 'n1', targetId: 's' });
+		expect(f.writes).toEqual([]);
+		expect(state.notice).toBe(state.t.noticeShared);
+	});
+
+	test('an unknown note, an unknown target or the same notebook does nothing', async () => {
+		const f = await start({ notes });
+		await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'w' });
+		await f.send({ type: 'moveNote', noteId: 'nope', targetId: 'p' });
+		const state = await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'nope' });
 		expect(f.writes).toEqual([]);
 		expect(state.notice).toBe(state.t.noticeInvalid);
 	});

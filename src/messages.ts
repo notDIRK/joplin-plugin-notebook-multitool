@@ -32,6 +32,9 @@ export interface Messages {
 	color: string;
 	noColor: string;
 	icon: string;
+	showNotesLabel: string;
+	untitled: string;
+	showNotesDescription: string;
 	noIcon: string;
 	colorNames: Record<string, string>;
 	empty: string;
@@ -59,7 +62,7 @@ const en: Messages = {
 	styleAccentLabel: 'notDIRK style: accent from the notebook colour',
 	styleAccentDescription: 'The note title line and headings take the colour of the note\'s notebook (set in the notebook tree).',
 	toggleStyle: 'notDIRK style on/off',
-	confirmMoveLabel: 'Ask before moving a notebook into another one',
+	confirmMoveLabel: 'Ask before moving a notebook or a note into another notebook',
 	confirmMoveDescription: 'Changing the order never asks. Every change can be undone.',
 	confirmMove: (notebook, target) => (target ? `Move "${notebook}" into "${target}"?` : `Move "${notebook}" to the top level?`),
 	topLevel: 'top level',
@@ -73,6 +76,9 @@ const en: Messages = {
 	color: 'Color',
 	noColor: 'No color',
 	icon: 'Icon',
+	showNotesLabel: 'Show notes in the tree',
+	untitled: 'Untitled',
+	showNotesDescription: 'An expanded notebook lists its notes below its sub-notebooks, sorted like Joplin\'s note list. Click a note to open it.',
 	noIcon: 'No icon',
 	colorNames: {
 		red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal',
@@ -103,7 +109,7 @@ const de: Messages = {
 	styleAccentLabel: 'notDIRK-Stil: Akzent aus der Notizbuchfarbe',
 	styleAccentDescription: 'Titelzeile und Überschriften der Notiz bekommen die Farbe ihres Notizbuchs (im Notizbuch-Baum gesetzt).',
 	toggleStyle: 'notDIRK-Stil ein/aus',
-	confirmMoveLabel: 'Nachfragen, bevor ein Notizbuch in ein anderes verschoben wird',
+	confirmMoveLabel: 'Nachfragen, bevor ein Notizbuch oder eine Notiz in ein anderes Notizbuch verschoben wird',
 	confirmMoveDescription: 'Beim Umsortieren wird nie gefragt. Jede Änderung lässt sich rückgängig machen.',
 	confirmMove: (notebook, target) => (target ? `„${notebook}“ nach „${target}“ verschieben?` : `„${notebook}“ auf die oberste Ebene verschieben?`),
 	topLevel: 'oberste Ebene',
@@ -117,6 +123,9 @@ const de: Messages = {
 	color: 'Farbe',
 	noColor: 'Keine Farbe',
 	icon: 'Symbol',
+	showNotesLabel: 'Notizen im Baum zeigen',
+	untitled: 'Ohne Titel',
+	showNotesDescription: 'Ein aufgeklapptes Notizbuch zeigt seine Notizen unter den Unter-Notizbüchern, sortiert wie Joplins Notizliste. Ein Klick öffnet die Notiz.',
 	noIcon: 'Kein Symbol',
 	colorNames: {
 		red: 'Rot', orange: 'Orange', yellow: 'Gelb', green: 'Grün', teal: 'Türkis',
