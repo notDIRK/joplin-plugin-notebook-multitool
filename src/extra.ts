@@ -31,6 +31,8 @@ export interface ExtraRow {
 	match: boolean;
 	/** Searches: the query, shown as a tooltip. */
 	query?: string;
+	/** Notes that are subpages (0.4): the notes above, joined with " › ". */
+	path?: string;
 	todo?: boolean;
 	done?: boolean;
 }
@@ -58,6 +60,7 @@ function noteRows(notes: NoteEntry[] | undefined, parentKey: string, depth: numb
 		expanded: false,
 		selected: n.id === selectedNoteId,
 		match: false,
+		...(n.path ? { path: n.path } : {}),
 		todo: !!n.is_todo,
 		done: !!n.is_todo && !!n.todo_completed,
 	}));

@@ -46,7 +46,8 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
   Notizliste; Klick öffnet, Ziehen auf ein Notizbuch verschiebt (mit Nachfrage, rückgängig machbar)
 - **Unterseiten** (abschaltbar): **Tab** hängt eine Notiz unter die Notiz darüber, **Umschalt+Tab** holt sie
   eine Ebene höher. Eine Notiz auf eine andere ziehen und *Als Unterseite einfügen* (oder *Kombinieren …*)
-  wählen. Rechtsklick auf eine Notiz: *Neue Unterseite*, *Eine Ebene höher*. Wird eine Notiz in ein anderes
+  wählen. Rechtsklick auf eine Notiz: *Neue Unterseite*, *Unterseite von …*, *Eine Ebene höher*. Schlagwörter,
+  virtuelle Notizbücher und *Alle Notizen* zeigen über einer Unterseite den Pfad der Notizen darüber. Wird eine Notiz in ein anderes
   Notizbuch gezogen, nimmt sie ihre Unterseiten mit (mit Nachfrage, rückgängig machbar). Joplins eigene
   Notizliste bleibt flach; die Gliederung zeigt das Panel. Kommt eine Notiz in den Papierkorb, rücken ihre
   Unterseiten eine Ebene hoch und kehren beim Wiederherstellen unter sie zurück. Wird eine Notiz in Joplin

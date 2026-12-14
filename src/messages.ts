@@ -72,6 +72,9 @@ export interface Messages {
 	outdent: string;
 	insertAsSubpage: string;
 	combineMenu: string;
+	subpageOf: string;
+	subpageOfTitle: (note: string) => string;
+	topLevelNote: string;
 	noticeHtmlNote: string;
 	save: string;
 	cancel: string;
@@ -159,6 +162,9 @@ const en: Messages = {
 	outdent: 'Move up one level',
 	insertAsSubpage: 'Insert as subpage',
 	combineMenu: 'Combine…',
+	subpageOf: 'Make subpage of…',
+	subpageOfTitle: note => `Put "${note}" below:`,
+	topLevelNote: '(top level of the notebook)',
 	noticeHtmlNote: 'HTML notes cannot be combined.',
 	save: 'Save',
 	cancel: 'Cancel',
@@ -249,6 +255,9 @@ const de: Messages = {
 	outdent: 'Eine Ebene höher',
 	insertAsSubpage: 'Als Unterseite einfügen',
 	combineMenu: 'Kombinieren …',
+	subpageOf: 'Unterseite von …',
+	subpageOfTitle: note => `„${note}“ einordnen unter:`,
+	topLevelNote: '(oberste Ebene des Notizbuchs)',
 	noticeHtmlNote: 'HTML-Notizen lassen sich nicht kombinieren.',
 	save: 'Speichern',
 	cancel: 'Abbrechen',

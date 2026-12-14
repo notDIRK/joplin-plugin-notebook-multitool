@@ -341,6 +341,11 @@
 		const label = el('span', 'nm-label', row.title || state.t.untitled);
 		if (row.done) label.classList.add('nm-done');
 		li.appendChild(label);
+		// Subpages in tags, virtual notebooks and all notes: the notes above it (0.4).
+		if (row.path) {
+			li.appendChild(el('span', 'nm-path', row.path));
+			li.title = `${row.path} › ${row.title || state.t.untitled}`;
+		}
 		li.addEventListener('click', () => { focusedId = li.dataset.fk; send({ type: 'openNote', id: row.id }); });
 		li.addEventListener('focus', () => { focusedId = li.dataset.fk; });
 		li.addEventListener('contextmenu', (e) => { e.preventDefault(); focusedId = li.dataset.fk; openExtraMenu(row, e.clientX, e.clientY); });
@@ -573,6 +578,7 @@
 		} else if (row.kind === 'note') {
 			if (state.subpages) {
 				entries.push([t.newSubpage, () => send({ type: 'newSubpage', id: row.id })]);
+				entries.push([t.subpageOf, () => send({ type: 'subpageOf', id: row.id })]);
 				if (row.parentNoteId) entries.push([t.outdent, () => send({ type: 'outdent', id: row.id })]);
 			}
 			// The open note is the target: it comes first, this one below it.

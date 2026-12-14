@@ -15,7 +15,7 @@ import { setupTheme, THEME_SETTING } from './theme/feature';
 import { panelVars } from './theme/css';
 import { layoutState, panelLayoutKey, sidebarActions } from './sidebar';
 import { PLUGIN_ID as OWN_ID } from './load';
-import { HIERARCHY_KEY, HierarchyPlan, Parents, planIndent, planMoveTree, planOutdent, planSubpage, pruneParents, ReadHierarchy, storedHierarchy } from './hierarchy';
+import { effectiveParents, subtree, missingParents, notePath, PathNote, HIERARCHY_KEY, HierarchyPlan, Parents, planIndent, planMoveTree, planOutdent, planSubpage, pruneParents, ReadHierarchy, storedHierarchy } from './hierarchy';
 
 export { PLUGIN_ID } from './load';
 export const PANEL_ID = 'notebookMultitool.panel';
@@ -37,6 +37,7 @@ export const SUBPAGES_SETTING = 'notebookMultitool.subpages';
 export const TRASH_FOLDER_ID = 'de1e7ede1e7ede1e7ede1e7ede1e7ede';
 export const SEARCH_DIALOG_ID = 'notebookMultitoolSearchDialog';
 export const COMBINE_DIALOG_ID = 'notebookMultitoolCombineDialog';
+export const SUBPAGE_DIALOG_ID = 'notebookMultitoolSubpageDialog';
 
 const escapeHtml = (text: string) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -265,6 +266,34 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		return { tags, tagNotes, searches, searchNotes, showTags, allNotes: allNotes.notes, allMore: allNotes.more };
 	};
 
+	/**
+	 * Subpages (0.4): sets `path` on notes shown outside the tree (tags, virtual
+	 * notebooks, all notes). Parent notes not in the lists are loaded, one level per round.
+	 */
+	const addPaths = async (loaded: Loaded, notes: SortedNote[]) => {
+		const known = new Map<string, PathNote>();
+		for (const n of notes) known.set(n.id, { title: n.title, parent_id: n.parent_id ?? '', deleted_time: n.deleted_time });
+		const parentsOf = (n: SortedNote) => loaded.hierarchies.get(n.parent_id ?? '')?.parents ?? {};
+		const withParent = notes.filter(n => parentsOf(n)[n.id]);
+		for (let round = 0; round < 20; round++) {
+			const missing = new Set(withParent.flatMap(n => missingParents(n.id, parentsOf(n), id => known.get(id))));
+			if (!missing.size) break;
+			for (const id of missing) {
+				try {
+					const p = await joplin.data.get(['notes', id], { fields: ['id', 'title', 'parent_id', 'deleted_time'] });
+					known.set(id, { title: String(p?.title ?? ''), parent_id: String(p?.parent_id ?? ''), deleted_time: p?.deleted_time });
+				} catch {
+					// Gone: the path stops there.
+					known.set(id, { title: '', parent_id: '', deleted_time: 1 });
+				}
+			}
+		}
+		for (const n of withParent) {
+			const titles = notePath(n.id, n.parent_id ?? '', parentsOf(n), id => known.get(id));
+			if (titles.length) n.path = titles.map(x => x || t.untitled).join(' › ');
+		}
+	};
+
 	/** Everything the panel shows, and a signature that changes when any of it does. */
 	const snapshot = async (data?: Loaded): Promise<Snapshot> => {
 		const loaded = data ?? (await load());
@@ -275,8 +304,9 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		if (showNotes) notes = await loadNotes(joplin, openFolders(loaded.folders), sort);
 		const selectedNote = await selectedNoteId();
 		const extra = await loadExtra(sort, showNotes);
+		if (await subpagesOn()) await addPaths(loaded, [...extra.tagNotes.values(), ...extra.searchNotes.values(), extra.allNotes].flat());
 		const noteList = (map: Map<string, SortedNote[]> | undefined) =>
-			map ? [...map].map(([id, list]) => [id, list.map(n => [n.id, n.title, n.is_todo, n.todo_completed])]) : '-';
+			map ? [...map].map(([id, list]) => [id, list.map(n => [n.id, n.title, n.is_todo, n.todo_completed, n.path ?? ''])]) : '-';
 		const extraSig = JSON.stringify([extra.tags, noteList(extra.tagNotes), extra.searches, noteList(extra.searchNotes), [...extraExpanded], noteList(new Map([['all', extra.allNotes]])), extra.allMore]);
 		const vars = await styleVars();
 		return { loaded, notes, selected, selectedNote, extra, vars, sig: `${signature(loaded.folders, selected)}\n${selectedNote}\n${JSON.stringify(noteList(notes))}\n${extraSig}\n${JSON.stringify(vars)}` };
@@ -557,6 +587,36 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		return notice;
 	};
 
+	let subpageDialog: string | null = null;
+	/** "Make subpage of…": pick the parent among the notes of the same notebook ('' = top level). */
+	const subpageOf = async (id: string): Promise<string> => {
+		const ctx = await noteContext(id);
+		if (!ctx) return '';
+		const note = ctx.live.find(n => n.id === id);
+		if (!note) return t.noticeInvalid;
+		const excluded = new Set(subtree(ctx.read.parents, ctx.live.map(n => n.id), id));
+		const current = effectiveParents(ctx.read.parents, ctx.live.map(n => n.id)).get(id) ?? '';
+		const choices = ctx.live.filter(n => !excluded.has(n.id));
+		if (!subpageDialog) {
+			subpageDialog = await joplin.views.dialogs.create(SUBPAGE_DIALOG_ID);
+			await joplin.views.dialogs.setFitToContent(subpageDialog, false);
+			await joplin.views.dialogs.setButtons(subpageDialog, [{ id: 'ok', title: t.save }, { id: 'cancel', title: t.cancel }]);
+		}
+		const option = (value: string, label: string) => `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+		await joplin.views.dialogs.setHtml(subpageDialog, `
+			<form name="subpageOf" style="max-width:560px;font-family:sans-serif">
+				<h3 style="margin-top:0">${escapeHtml(t.subpageOfTitle(note.title || t.untitled))}</h3>
+				<p><select name="parent" size="12" style="width:100%">${option('', t.topLevelNote)}${choices.map(n => option(n.id, n.title || t.untitled)).join('')}</select></p>
+			</form>`);
+		const result: any = await joplin.views.dialogs.open(subpageDialog);
+		if (result?.id !== 'ok') return '';
+		const parent = String(result.formData?.subpageOf?.parent ?? '');
+		if (parent && !choices.some(n => n.id === parent)) return t.noticeInvalid;
+		const notice = await commitHier(ctx, planSubpage(ctx.read.parents, ctx.live.map(n => n.id), id, parent));
+		if (!notice) await expand(parent);
+		return notice;
+	};
+
 	// ---- Combining notes (0.3) ------------------------------------------------
 	const fullNote = async (id: string): Promise<{ id: string; title: string; body: string; parent_id: string; markup_language?: number } | null> => {
 		try {
@@ -740,6 +800,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		outdent: async msg => indentOrOutdent(String(msg.id ?? ''), planOutdent),
 		subpage: async msg => makeSubpage(String(msg.childId ?? ''), String(msg.parentId ?? '')),
 		newSubpage: async msg => newSubpage(String(msg.id ?? '')),
+		subpageOf: async msg => subpageOf(String(msg.id ?? '')),
 		combineNotes: async msg => combine(String(msg.sourceId ?? ''), String(msg.targetId ?? '')),
 		favorite: async msg => {
 			const data = await load();

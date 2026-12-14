@@ -165,3 +165,38 @@ describe('pruneParents (before writing)', () => {
 		expect(pruneParents({ b: 'a', c: 'gone', gone: 'a' }, new Set(['a', 'b', 'c']))).toEqual({ b: 'a' });
 	});
 });
+
+describe('notePath (0.4: path in tags, virtual notebooks, all notes)', () => {
+	const { notePath } = require('../src/hierarchy');
+	const notes: Record<string, { title: string; parent_id: string; deleted_time?: number }> = {
+		a: { title: 'Plan', parent_id: 'F' },
+		b: { title: 'Budget', parent_id: 'F' },
+		c: { title: 'Costs', parent_id: 'F' },
+		x: { title: 'Elsewhere', parent_id: 'G' },
+		t: { title: 'Trashed', parent_id: 'F', deleted_time: 5 },
+	};
+	const lookup = (id: string) => notes[id];
+
+	test('titles of the parent notes, top first', () => {
+		expect(notePath('c', 'F', { b: 'a', c: 'b' }, lookup)).toEqual(['Plan', 'Budget']);
+	});
+
+	test('a top-level note has no path', () => {
+		expect(notePath('a', 'F', { b: 'a' }, lookup)).toEqual([]);
+	});
+
+	test('stops at a parent in another notebook, in the trash or unknown', () => {
+		expect(notePath('c', 'F', { c: 'x' }, lookup)).toEqual([]);
+		expect(notePath('c', 'F', { c: 't' }, lookup)).toEqual([]);
+		expect(notePath('c', 'F', { c: 'nope' }, lookup)).toEqual([]);
+	});
+
+	test('a loop shows nothing instead of hanging', () => {
+		expect(notePath('a', 'F', { a: 'b', b: 'a' }, lookup)).toEqual([]);
+	});
+
+	test('missing lists the parent ids that still have to be loaded', () => {
+		const { missingParents } = require('../src/hierarchy');
+		expect(missingParents('c', { b: 'a', c: 'b' }, (id: string) => (id === 'b' ? notes.b : undefined))).toEqual(['a']);
+	});
+});

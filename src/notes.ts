@@ -6,6 +6,7 @@ export const NOTE_FIELDS = ['id', 'parent_id', 'title', 'is_todo', 'todo_complet
 const PAGE_SIZE = 100;
 
 export interface SortedNote extends NoteEntry {
+	parent_id?: string;
 	user_updated_time?: number;
 	user_created_time?: number;
 	order?: number;

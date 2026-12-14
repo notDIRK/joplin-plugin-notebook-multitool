@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   note's parents open by themselves. A note moved in the panel takes its subpages along (the question says how
   many; undo brings all back). Loops are refused. A note in the trash lets its subpages move up; restored, it
   gets them back. Every step can be undone; *Remove Notebook Multitool data* removes the hierarchy too.
+- *Make subpage of…* in the menu of a note: pick the parent from the notes of the same notebook (not the note
+  itself or its own subpages), or the top level.
+- Tags, virtual notebooks and *All notes* show the notes above a subpage as its path ("Plan › Budget").
 - The hierarchy is stored with the notebook (user data key `h`, `{v:1, p:{child: parent}}`), not with the note,
   so changing it never changes a note and cannot cause conflict copies. Entries of notes that left the notebook
   are ignored and dropped on the next write. Joplin's own note list stays flat.

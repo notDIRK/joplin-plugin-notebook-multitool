@@ -41,7 +41,8 @@ Every part can be switched on or off on its own under *Tools → Options → Not
   list; click to open, drag onto a notebook to move (asks first, can be undone)
 - **Subpages** (can be turned off): **Tab** puts a note below the note above it, **Shift+Tab** moves it one
   level up. Drag a note onto another note and pick *Insert as subpage* (or *Combine…*). Right click a note:
-  *New subpage*, *Move up one level*. A note dragged into another notebook takes its subpages along (asks
+  *New subpage*, *Make subpage of…*, *Move up one level*. Tags, virtual notebooks and *All notes* show the
+  notes above a subpage as its path. A note dragged into another notebook takes its subpages along (asks
   first, can be undone). Joplin's own note list stays flat; the hierarchy shows in the panel. If a note
   goes to the trash, its subpages move up one level and return below it when it is restored. A note
   moved in Joplin itself lands on the top level of its new notebook; nothing is lost.

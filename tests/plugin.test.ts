@@ -1,4 +1,4 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID, SIDEBAR_SETTING, SIDEBAR_COMMAND, TRASH_FOLDER_ID, SUBPAGES_SETTING } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID, SIDEBAR_SETTING, SIDEBAR_COMMAND, TRASH_FOLDER_ID, SUBPAGES_SETTING, SUBPAGE_DIALOG_ID } from '../src/plugin';
 import { STORE_TAG_PREFIX, SEARCH_KEY } from '../src/searchStore';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
@@ -1316,6 +1316,52 @@ describe('subpages (0.4)', () => {
 		expect(state.subpages).toBe(false);
 		expect(noteRows(state)).toEqual([['n1', 1], ['n2', 1], ['n3', 1]]);
 		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1' } });
+	});
+
+	test('tags, virtual notebooks and all notes show the notes above a subpage as its path', async () => {
+		const f = await begin({ tags: [{ id: 'tg', title: 'open', notes: ['n3'] }], searchResults: { 'contacts': ['n3'] } });
+		f.externalHier('w', { v: 1, p: { n2: 'n1', n3: 'n2' } });
+		await f.send({ type: 'toggleExtra', key: 'tag:open' });
+		await f.send({ type: 'toggleExtra', key: 'section:all' });
+		const state = await f.send({ type: 'ready' });
+		const path = (rows: any[]) => rows.find((r: any) => r.kind === 'note' && r.id === 'n3')?.path;
+		expect(path(state.tagRows)).toBe('A plan › B budget');
+		expect(path(state.allRows)).toBe('A plan › B budget');
+		expect(state.allRows.find((r: any) => r.id === 'n1').path).toBeUndefined();
+	});
+
+	test('switched off: no path', async () => {
+		const f = await begin({ tags: [{ id: 'tg', title: 'open', notes: ['n3'] }], values: { [SUBPAGES_SETTING]: false } });
+		f.externalHier('w', { v: 1, p: { n2: 'n1', n3: 'n2' } });
+		const state = await f.send({ type: 'toggleExtra', key: 'tag:open' });
+		expect(state.tagRows.find((r: any) => r.id === 'n3')?.path).toBeUndefined();
+	});
+
+	test('"Make subpage of…" offers the other notes of the notebook, not the note itself nor its subpages', async () => {
+		const f = await begin({ dialogResults: [{ id: 'ok', formData: { subpageOf: { parent: 'n3' } } }] });
+		f.externalHier('w', { v: 1, p: { n2: 'n1' } });
+		await f.send({ type: 'subpageOf', id: 'n1' });
+		const html = f.calls.filter(c => c.name === 'dialogs.setHtml' && c.args[0] === SUBPAGE_DIALOG_ID).pop()?.args[1] as string;
+		const values = [...html.matchAll(/<option value="([^"]*)"/g)].map(m => m[1]);
+		expect(values).toEqual(['', 'n3']);
+		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1', n1: 'n3' } });
+	});
+
+	test('"Make subpage of…": the empty choice puts the note on the top level; cancel changes nothing', async () => {
+		const f = await begin({ dialogResults: [{ id: 'cancel' }, { id: 'ok', formData: { subpageOf: { parent: '' } } }] });
+		f.externalHier('w', { v: 1, p: { n2: 'n1' } });
+		await f.send({ type: 'subpageOf', id: 'n2' });
+		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1' } });
+		await f.send({ type: 'subpageOf', id: 'n2' });
+		expect(f.hier('w')).toBeUndefined();
+	});
+
+	test('"Make subpage of…": titles are escaped', async () => {
+		const f = await begin({ notes: [...notes, { id: 'n9', parent_id: 'w', title: '<b>x</b>' }] });
+		await f.send({ type: 'subpageOf', id: 'n1' });
+		const html = f.calls.filter(c => c.name === 'dialogs.setHtml' && c.args[0] === SUBPAGE_DIALOG_ID).pop()?.args[1] as string;
+		expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+		expect(html).not.toContain('<b>x');
 	});
 
 	test('"remove plugin data" removes the hierarchy too', async () => {

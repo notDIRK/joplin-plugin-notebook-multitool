@@ -19,6 +19,8 @@ export interface NoteEntry {
 	title: string;
 	is_todo?: number;
 	todo_completed?: number;
+	/** Subpages (0.4), lists outside the tree: titles of the notes above, joined with " › ". */
+	path?: string;
 }
 
 /** One visible line of the panel tree: a notebook or (0.3) a note. */

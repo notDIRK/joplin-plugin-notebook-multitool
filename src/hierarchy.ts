@@ -216,3 +216,41 @@ export function pruneParents(parents: Parents, known: Set<string>): Parents {
 	for (const [child, parent] of Object.entries(parents)) if (known.has(child) && known.has(parent)) out[child] = parent;
 	return out;
 }
+
+export interface PathNote {
+	title: string;
+	parent_id: string;
+	deleted_time?: number;
+}
+
+/** Longest path shown; deeper chains are cut (and broken data cannot hang the panel). */
+const MAX_PATH = 20;
+
+/**
+ * Titles of the notes above a note, top first, for lists outside its notebook
+ * (tags, virtual notebooks, all notes). Stops at a parent that is not a live note
+ * of the same notebook; a loop shows no path.
+ */
+export function notePath(noteId: string, folderId: string, parents: Parents, lookup: (id: string) => PathNote | undefined): string[] {
+	const titles: string[] = [];
+	const seen = new Set([noteId]);
+	for (let cursor = parents[noteId]; cursor && titles.length < MAX_PATH; cursor = parents[cursor]) {
+		if (seen.has(cursor)) return [];
+		seen.add(cursor);
+		const note = lookup(cursor);
+		if (!note || note.parent_id !== folderId || note.deleted_time) break;
+		titles.unshift(note.title);
+	}
+	return titles;
+}
+
+/** The first parent on the way up that `lookup` does not know yet (to load it), or none. */
+export function missingParents(noteId: string, parents: Parents, lookup: (id: string) => PathNote | undefined): string[] {
+	const seen = new Set([noteId]);
+	for (let cursor = parents[noteId]; cursor && seen.size <= MAX_PATH; cursor = parents[cursor]) {
+		if (seen.has(cursor)) return [];
+		seen.add(cursor);
+		if (!lookup(cursor)) return [cursor];
+	}
+	return [];
+}
