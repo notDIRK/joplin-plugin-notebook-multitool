@@ -5,8 +5,10 @@ import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
 import { ancestorIds, buildView, FolderEntry, signature } from './view';
-import { loadNotes, loadTagNotes, loadTags, runSearches, SortedNote } from './notes';
-import { buildSearchRows, buildTagRows, newSearch, parseSearches, SavedSearch, MAX_SEARCHES } from './extra';
+import { loadNotes, loadTagNotes, runSearches, SortedNote } from './notes';
+import { buildSearchRows, buildTagRows, newSearch, SavedSearch, MAX_SEARCHES } from './extra';
+import { SearchStore } from './searchStore';
+import { combineBody } from './combine';
 import { DropPosition } from './folderTree';
 import { Deps as TimestampDeps, setupTimestamp } from './timestamp/feature';
 import { setupTheme, THEME_SETTING } from './theme/feature';
@@ -24,9 +26,9 @@ export const TREE_SETTING = 'notebookMultitool.feature.tree';
 export const TIMESTAMP_SETTING = 'notebookMultitool.feature.timestamp';
 export const SHOW_NOTES_SETTING = 'notebookMultitool.showNotes';
 export const SHOW_TAGS_SETTING = 'notebookMultitool.showTags';
-export const SEARCHES_SETTING = 'notebookMultitool.searches';
 export const EXTRA_EXPANDED_SETTING = 'notebookMultitool.expandedExtra';
 export const SEARCH_DIALOG_ID = 'notebookMultitoolSearchDialog';
+export const COMBINE_DIALOG_ID = 'notebookMultitoolCombineDialog';
 
 const escapeHtml = (text: string) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -116,14 +118,6 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			label: t.showTagsLabel,
 			description: t.showTagsDescription,
 		},
-		// Virtual notebooks, edited in the panel. Per device for now (plugin settings do not sync).
-		[SEARCHES_SETTING]: {
-			value: '[]',
-			type: SettingItemType.String,
-			public: false,
-			section: SECTION,
-			label: 'Virtual notebooks',
-		},
 		// Open sections, tags and virtual notebooks of the panel; per device like the tree.
 		[EXTRA_EXPANDED_SETTING]: {
 			value: '["section:tags","section:searches"]',
@@ -145,8 +139,10 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 
 	// ---- State -------------------------------------------------------------
 	/** A note moved to another notebook (0.3). */
-	interface NoteMove { note: string; from: string; to: string }
-	type UndoEntry = Change[] | NoteMove;
+	interface NoteMove { kind: 'move'; note: string; from: string; to: string }
+	/** Two notes combined into a new one; `trashed` = originals moved to the trash. */
+	interface Combined { kind: 'combine'; note: string; trashed: string[] }
+	type UndoEntry = Change[] | NoteMove | Combined;
 	const undoStack: UndoEntry[] = [];
 	const remember = (entry: UndoEntry) => {
 		undoStack.push(entry);
@@ -172,8 +168,10 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		// Broken value: defaults.
 	}
 	const saveExtraExpanded = () => joplin.settings.setValue(EXTRA_EXPANDED_SETTING, JSON.stringify([...extraExpanded]));
-	const loadSearches = async () => parseSearches(await joplin.settings.value(SEARCHES_SETTING));
-	const saveSearches = (list: SavedSearch[]) => joplin.settings.setValue(SEARCHES_SETTING, JSON.stringify(list.slice(0, MAX_SEARCHES)));
+	// Virtual notebooks live in hidden tags, so they sync (see searchStore.ts).
+	const store = new SearchStore(joplin);
+	const loadSearches = async () => (await store.loadAll()).searches;
+	const loadTags = async () => (await store.loadAll()).tags;
 
 	const load = () => loadFolders(joplin);
 
@@ -213,13 +211,14 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	/** Tags and virtual notebooks; only what is open is loaded. */
 	const loadExtra = async (sort: { field: string; reverse: boolean }, showNotes: boolean): Promise<Extra> => {
 		const showTags = (await joplin.settings.value(SHOW_TAGS_SETTING)) !== false;
-		const tags = showTags && extraExpanded.has('section:tags') ? await loadTags(joplin) : [];
+		const all = await store.loadAll();
+		const tags = showTags && extraExpanded.has('section:tags') ? all.tags : [];
 		const openTagIds = tags.filter(tag => {
 			const parts = tag.title.split('/').map(p => p.trim().toLocaleLowerCase()).filter(Boolean);
 			return parts.every((_, i) => extraExpanded.has(`tag:${parts.slice(0, i + 1).join('/')}`));
 		}).map(tag => tag.id);
 		const tagNotes = showNotes ? await loadTagNotes(joplin, openTagIds, sort) : new Map();
-		const searches = await loadSearches();
+		const { searches } = all;
 		const openSearches = extraExpanded.has('section:searches') ? searches.filter(x => extraExpanded.has(`search:${x.id}`)) : [];
 		const searchNotes = await runSearches(joplin, openSearches);
 		return { tags, tagNotes, searches, searchNotes, showTags };
@@ -264,7 +263,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const sections = { tags: extra.showTags && extraExpanded.has('section:tags'), searches: extraExpanded.has('section:searches') };
 		const tagRows = sections.tags ? buildTagRows(extra.tags, extraExpanded, extra.tagNotes, filter, current.selectedNote) : [];
 		const searchRows = sections.searches ? buildSearchRows(extra.searches, extraExpanded, extra.searchNotes, filter, current.selectedNote) : [];
-		return { ...view, panelVars: current.vars, tagRows, searchRows, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
+		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -338,6 +337,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	const undo = async (): Promise<string> => {
 		const last = undoStack[undoStack.length - 1];
 		if (!last) return t.undoNothing;
+		if (!Array.isArray(last) && last.kind === 'combine') return undoCombine(last);
 		if (!Array.isArray(last)) {
 			const note = await noteParent(last.note);
 			if (!note || note.parent_id !== last.to) {
@@ -356,6 +356,106 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const failed = await apply(invert(last));
 		if (!failed) undoStack.pop();
 		return failed;
+	};
+
+	// ---- Combining notes (0.3) ------------------------------------------------
+	const fullNote = async (id: string): Promise<{ id: string; title: string; body: string; parent_id: string; markup_language?: number } | null> => {
+		try {
+			const n = await joplin.data.get(['notes', id], { fields: ['id', 'title', 'body', 'parent_id', 'markup_language', 'deleted_time'] });
+			return n && typeof n.body === 'string' && typeof n.parent_id === 'string' && !n.deleted_time ? { ...n, title: String(n.title ?? '') } : null;
+		} catch {
+			return null;
+		}
+	};
+
+	const noteTagIds = async (id: string): Promise<string[]> => {
+		const ids: string[] = [];
+		for (let page = 1; page <= 50; page++) {
+			const res = await joplin.data.get(['notes', id, 'tags'], { fields: ['id'], page, limit: 100 });
+			ids.push(...(res?.items ?? []).map((x: any) => x?.id).filter((x: unknown) => typeof x === 'string'));
+			if (!res?.has_more) break;
+		}
+		return ids;
+	};
+
+	let combineDialog: string | null = null;
+	/** Asks, then writes a new note with both texts; the originals stay unless the user chose the trash. */
+	const combine = async (sourceId: string, targetId: string): Promise<string> => {
+		if (!sourceId || !targetId || sourceId === targetId) return '';
+		const source = await fullNote(sourceId);
+		const target = await fullNote(targetId);
+		if (!source || !target) return t.noticeInvalid;
+		// 2 = HTML: its text would not render inside a Markdown note.
+		if (source.markup_language === 2 || target.markup_language === 2) return t.noticeHtmlNote;
+		if (!combineDialog) {
+			combineDialog = await joplin.views.dialogs.create(COMBINE_DIALOG_ID);
+			await joplin.views.dialogs.setFitToContent(combineDialog, false);
+			await joplin.views.dialogs.setButtons(combineDialog, [{ id: 'ok', title: t.combineButton }, { id: 'cancel', title: t.cancel }]);
+		}
+		const targetTitle = target.title || t.untitled;
+		await joplin.views.dialogs.setHtml(combineDialog, `
+			<form name="combine" style="max-width:560px;font-family:sans-serif">
+				<h3 style="margin-top:0">${escapeHtml(t.combineTitle)}</h3>
+				<p>${escapeHtml(t.combineIntro(targetTitle, source.title || t.untitled))}</p>
+				<p><label>${escapeHtml(t.combineNewTitle)}<br><input name="title" style="width:100%" maxlength="500" value="${escapeHtml(targetTitle)}"></label></p>
+				<p><label><input type="checkbox" name="trash"> ${escapeHtml(t.combineTrash)}</label></p>
+			</form>`);
+		const result: any = await joplin.views.dialogs.open(combineDialog);
+		if (result?.id !== 'ok') return '';
+		const form = result.formData?.combine ?? {};
+		const title = (typeof form.title === 'string' ? form.title.trim().slice(0, 500) : '') || targetTitle;
+		let created: { id: string };
+		try {
+			created = await joplin.data.post(['notes'], null, { parent_id: target.parent_id, title, body: combineBody([target, source], t.untitled) });
+		} catch (error) {
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+		const entry: Combined = { kind: 'combine', note: created.id, trashed: [] };
+		remember(entry);
+		let problem = '';
+		const fail = (error: unknown) => { problem = problem || t.noticeError(error instanceof Error ? error.message : String(error)); };
+		try {
+			const tagIds = new Set([...(await noteTagIds(target.id)), ...(await noteTagIds(source.id))]);
+			for (const tagId of tagIds) await joplin.data.post(['tags', tagId, 'notes'], null, { id: created.id });
+		} catch (error) {
+			fail(error);
+		}
+		if (form.trash) {
+			for (const id of [source.id, target.id]) {
+				try {
+					await joplin.data.delete(['notes', id]);
+					entry.trashed.push(id);
+				} catch (error) {
+					fail(error);
+				}
+			}
+		}
+		expanded.add(target.parent_id);
+		await saveExpanded();
+		await joplin.commands.execute('openNote', created.id);
+		return problem;
+	};
+
+	/** Combined note to the trash, trashed originals back. */
+	const undoCombine = async (entry: Combined): Promise<string> => {
+		let note: any = null;
+		try {
+			note = await joplin.data.get(['notes', entry.note], { fields: ['id', 'deleted_time'] });
+		} catch {
+			// Gone: stale.
+		}
+		if (!note || note.deleted_time) {
+			undoStack.pop();
+			return t.undoStale;
+		}
+		try {
+			await joplin.data.delete(['notes', entry.note]);
+			if (entry.trashed.length) await joplin.commands.execute('restoreNote', entry.trashed);
+		} catch (error) {
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+		undoStack.pop();
+		return '';
 	};
 
 	const titleOf = (data: Loaded, id: string) => data.folders.find(f => f.id === id)?.title ?? '';
@@ -392,7 +492,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			return found ? editSearch(found.id, found.name, found.query) : t.noticeInvalid;
 		},
 		searchFromTag: async msg => {
-			const tag = (await loadTags(joplin)).find(x => x.id === String(msg.id ?? ''));
+			const tag = (await loadTags()).find(x => x.id === String(msg.id ?? ''));
 			if (!tag) return t.noticeInvalid;
 			return editSearch(null, tag.title, `tag:"${tag.title.replace(/"/g, '')}"`);
 		},
@@ -401,7 +501,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			const found = list.find(x => x.id === String(msg.id ?? ''));
 			if (!found) return t.noticeInvalid;
 			if ((await joplin.views.dialogs.showMessageBox(t.deleteSearchConfirm(found.name))) !== 0) return '';
-			await saveSearches(list.filter(x => x !== found));
+			await store.remove(found.id);
 			return '';
 		},
 		filter: async msg => {
@@ -443,11 +543,12 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			}
 			const failed = await moveNote(id, target.id);
 			if (failed) return failed;
-			remember({ note: id, from: note.parent_id, to: target.id });
+			remember({ kind: 'move', note: id, from: note.parent_id, to: target.id });
 			expanded.add(target.id);
 			await saveExpanded();
 			return '';
 		},
+		combineNotes: async msg => combine(String(msg.sourceId ?? ''), String(msg.targetId ?? '')),
 		favorite: async msg => {
 			const data = await load();
 			const id = String(msg.id ?? '');
@@ -494,11 +595,17 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const result: any = await joplin.views.dialogs.open(dialog);
 		if (result?.id !== 'ok') return '';
 		const form = result.formData?.search ?? {};
-		const list = await loadSearches();
-		const entry = newSearch(form.name, form.query, id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+		const entry = newSearch(form.name, form.query, id ?? 'new');
 		if (!entry) return '';
-		if (!id && list.length >= MAX_SEARCHES) return t.noticeTooMany;
-		await saveSearches(id ? list.map(x => (x.id === id ? entry : x)) : [...list, entry]);
+		if (id) await store.write(id, entry.name, entry.query);
+		else {
+			if ((await loadSearches()).length >= MAX_SEARCHES) return t.noticeTooMany;
+			try {
+				await store.create(entry.name, entry.query);
+			} catch (error) {
+				return t.noticeError(error instanceof Error ? error.message : String(error));
+			}
+		}
 		if (!extraExpanded.has('section:searches')) {
 			extraExpanded.add('section:searches');
 			await saveExtraExpanded();
@@ -570,6 +677,10 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 					const read = data.metas.get(f.id);
 					if (!read || (read.writable && !storedMeta(read.meta))) continue;
 					await joplin.data.userDataDelete(ModelType.Folder, f.id, META_KEY);
+					n++;
+				}
+				for (const id of (await store.loadAll()).storeIds) {
+					await store.remove(id);
 					n++;
 				}
 				undoStack.length = 0;

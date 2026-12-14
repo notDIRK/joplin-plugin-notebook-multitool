@@ -9,8 +9,9 @@
 - **Synced favorites, colors and icons:** favorites appear on top with their path; a color is inherited
   by the sub-notebooks; an emoji icon marks a notebook. All of it syncs too.
 - **Notes, tags and virtual notebooks in one tree:** open a notebook to see its notes, drag a note onto
-  a notebook to move it, browse tags as a tree ("project/alpha" below "project") and save searches as
-  virtual notebooks, e.g. all notes with the tags *project* **and** *open*. A filter finds any of it.
+  a notebook to move it or onto another note to combine both, browse tags as a tree ("project/alpha"
+  below "project") and save searches as virtual notebooks that sync to all your devices, e.g. all notes
+  with the tags *project* **and** *open*. A filter finds any of it.
 - **Safe:** moving a notebook into another one asks first, every change can be undone, and a sync in
   between cannot break the tree.
 - **notDIRK style (optional):** a dark and a light colour layer for Joplin — near-black, cyan and
@@ -33,12 +34,17 @@ Every part can be switched on or off on its own under *Tools → Options → Not
 - **Favorites, colors and icons** by right click; colors are inherited by sub-notebooks
 - **Notes in the tree** (can be turned off): an open notebook lists its notes, sorted like Joplin's note
   list; click to open, drag onto a notebook to move (asks first, can be undone)
+- **Combine notes:** drag a note onto another note (or right click a note: *Combine with the open note*).
+  A new note in the target's notebook gets both texts, each below its title as a heading; tags are
+  merged, attachments stay linked. The originals stay, or go to the trash if you tick the box. Undo
+  puts the new note in the trash and brings the originals back. Markdown notes only.
 - **Filter** above the tree: notebooks, open notes, tags and virtual notebooks by name
 - **Tags as a tree** (can be turned off): "project/alpha" appears below "project"; click a tag to list its
   notes in Joplin, or open it in the panel
 - **Virtual notebooks:** a name and a search in Joplin's search syntax, e.g. `tag:project tag:open`
   (notes with both tags) or `notebook:Work type:todo iscompleted:0`; *+* to add, right click to edit or
-  delete, or right click a tag to turn it into one. Stored on this device.
+  delete, or right click a tag to turn it into one. They sync to all your devices: each one is stored
+  as a tag without notes, which Joplin does not list anywhere.
 - The panel takes the notDIRK colours when the notDIRK style is on
 - **Undo** (↶ in the panel) for every change
 - **Ask before moving** a notebook into another one (can be turned off under *Tools → Options → Notebook Multitool*)

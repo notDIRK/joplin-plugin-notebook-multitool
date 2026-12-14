@@ -107,28 +107,6 @@ export function buildTagRows(tags: TagEntry[], expanded: Set<string>, notes: Map
 	return rows;
 }
 
-/** Reads the stored list; anything broken is dropped. */
-export function parseSearches(raw: unknown): SavedSearch[] {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(String(raw ?? '[]'));
-	} catch {
-		return [];
-	}
-	if (!Array.isArray(parsed)) return [];
-	const seen = new Set<string>();
-	const result: SavedSearch[] = [];
-	for (const item of parsed) {
-		if (!item || typeof item !== 'object') continue;
-		const s = newSearch((item as any).name, (item as any).query, (item as any).id);
-		if (!s || seen.has(s.id)) continue;
-		seen.add(s.id);
-		result.push(s);
-		if (result.length >= MAX_SEARCHES) break;
-	}
-	return result;
-}
-
 /** A valid saved search, or null. */
 export function newSearch(name: unknown, query: unknown, id: unknown): SavedSearch | null {
 	if (typeof name !== 'string' || typeof query !== 'string' || typeof id !== 'string' || !id) return null;

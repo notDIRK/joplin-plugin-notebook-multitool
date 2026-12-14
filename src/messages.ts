@@ -49,6 +49,13 @@ export interface Messages {
 	noSearches: string;
 	noTags: string;
 	noticeTooMany: string;
+	combineTitle: string;
+	combineIntro: (target: string, source: string) => string;
+	combineNewTitle: string;
+	combineTrash: string;
+	combineButton: string;
+	combineWithOpen: string;
+	noticeHtmlNote: string;
 	save: string;
 	cancel: string;
 	filterPlaceholder: string;
@@ -70,8 +77,8 @@ const en: Messages = {
 	undoNothing: 'Nothing to undo.',
 	undoStale: 'Cannot undo: the notebook was changed in the meantime (for example by a sync).',
 	removeData: 'Remove Notebook Multitool data from all notebooks…',
-	removeDataConfirm: 'Remove the order, favorites and colors of Notebook Multitool from all notebooks? This syncs to all devices. Notebooks and notes are not touched.',
-	removeDataDone: count => `Removed from ${count} notebooks.`,
+	removeDataConfirm: 'Remove the order, favorites, colors and icons of Notebook Multitool from all notebooks, and delete its virtual notebooks? This syncs to all devices. Notebooks and notes are not touched.',
+	removeDataDone: count => `Removed ${count} entries.`,
 	featureTreeLabel: 'Notebook tree',
 	featureTreeDescription: 'Panel with your own notebook order, favorites and colors (desktop only). Takes effect after restarting Joplin.',
 	featureTimestampLabel: 'Timestamp',
@@ -108,10 +115,17 @@ const en: Messages = {
 	searchFromTag: 'Virtual notebook from this tag…',
 	searchName: 'Name',
 	searchQuery: "Search (Joplin's search syntax)",
-	searchHelp: 'Examples: tag:project tag:open (notes with both tags) · notebook:Work type:todo iscompleted:0 · updated:day-7. Shows up to 100 notes. Stored on this device.',
+	searchHelp: 'Examples: tag:project tag:open (notes with both tags) · notebook:Work type:todo iscompleted:0 · updated:day-7. Shows up to 100 notes. Synced to all your devices.',
 	noSearches: 'No virtual notebook yet.',
 	noTags: 'No tags.',
 	noticeTooMany: 'There are already 100 virtual notebooks.',
+	combineTitle: 'Combine notes',
+	combineIntro: (target, source) => `A new note in the notebook of "${target}" gets the text of "${target}" and below it the text of "${source}", each under its title. Tags are merged. Undo is in the panel.`,
+	combineNewTitle: 'Title of the new note',
+	combineTrash: 'Move both originals to the trash',
+	combineButton: 'Combine',
+	combineWithOpen: 'Combine with the open note…',
+	noticeHtmlNote: 'HTML notes cannot be combined.',
 	save: 'Save',
 	cancel: 'Cancel',
 	filterPlaceholder: 'Filter notebooks…',
@@ -136,8 +150,8 @@ const de: Messages = {
 	undoNothing: 'Nichts rückgängig zu machen.',
 	undoStale: 'Rückgängig nicht möglich: Das Notizbuch wurde inzwischen geändert (zum Beispiel durch eine Synchronisation).',
 	removeData: 'Notebook-Multitool-Daten aus allen Notizbüchern entfernen …',
-	removeDataConfirm: 'Reihenfolge, Favoriten und Farben von Notebook Multitool aus allen Notizbüchern entfernen? Das synchronisiert auf alle Geräte. Notizbücher und Notizen bleiben unberührt.',
-	removeDataDone: count => `Aus ${count} Notizbüchern entfernt.`,
+	removeDataConfirm: 'Reihenfolge, Favoriten, Farben und Symbole von Notebook Multitool aus allen Notizbüchern entfernen und seine virtuellen Notizbücher löschen? Das synchronisiert auf alle Geräte. Notizbücher und Notizen bleiben unberührt.',
+	removeDataDone: count => `${count} Einträge entfernt.`,
 	featureTreeLabel: 'Notizbuch-Baum',
 	featureTreeDescription: 'Panel mit eigener Notizbuch-Reihenfolge, Favoriten und Farben (nur Desktop). Wirkt nach einem Neustart von Joplin.',
 	featureTimestampLabel: 'Zeitstempel',
@@ -174,10 +188,17 @@ const de: Messages = {
 	searchFromTag: 'Virtuelles Notizbuch aus diesem Schlagwort…',
 	searchName: 'Name',
 	searchQuery: 'Suche (Joplins Suchsprache)',
-	searchHelp: 'Beispiele: tag:projekt tag:offen (Notizen mit beiden Schlagwörtern) · notebook:Arbeit type:todo iscompleted:0 · updated:day-7. Zeigt bis zu 100 Notizen. Gespeichert auf diesem Gerät.',
+	searchHelp: 'Beispiele: tag:projekt tag:offen (Notizen mit beiden Schlagwörtern) · notebook:Arbeit type:todo iscompleted:0 · updated:day-7. Zeigt bis zu 100 Notizen. Wird auf alle Geräte synchronisiert.',
 	noSearches: 'Noch kein virtuelles Notizbuch.',
 	noTags: 'Keine Schlagwörter.',
 	noticeTooMany: 'Es gibt schon 100 virtuelle Notizbücher.',
+	combineTitle: 'Notizen kombinieren',
+	combineIntro: (target, source) => `Eine neue Notiz im Notizbuch von „${target}“ bekommt den Text von „${target}“ und darunter den von „${source}“, jeweils unter dem Titel. Die Schlagwörter werden zusammengeführt. Rückgängig geht im Panel.`,
+	combineNewTitle: 'Titel der neuen Notiz',
+	combineTrash: 'Beide Originale in den Papierkorb legen',
+	combineButton: 'Kombinieren',
+	combineWithOpen: 'Mit der geöffneten Notiz kombinieren …',
+	noticeHtmlNote: 'HTML-Notizen lassen sich nicht kombinieren.',
 	save: 'Speichern',
 	cancel: 'Abbrechen',
 	filterPlaceholder: 'Notizbücher filtern…',

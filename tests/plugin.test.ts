@@ -1,4 +1,5 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCHES_SETTING, SEARCH_DIALOG_ID } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID } from '../src/plugin';
+import { STORE_TAG_PREFIX, SEARCH_KEY } from '../src/searchStore';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
@@ -20,15 +21,20 @@ interface FakeOpts {
 	values?: Record<string, any>;
 	platform?: 'desktop' | 'mobile';
 	/** Notes (0.3). */
-	notes?: { id: string; parent_id: string; title: string; is_todo?: number; deleted_time?: number }[];
+	notes?: { id: string; parent_id: string; title: string; is_todo?: number; deleted_time?: number; body?: string; markup_language?: number }[];
 	selectedNote?: string;
 	/** Joplin's global settings, e.g. the note sort order. */
 	globals?: Record<string, any>;
-	tags?: { id: string; title: string; notes?: string[] }[];
+	/** Tags; `search` = a stored virtual notebook (plugin user data on the tag). */
+	tags?: { id: string; title: string; notes?: string[]; search?: any }[];
 	/** Query -> note ids returned by the search API. */
 	searchResults?: Record<string, string[]>;
 	/** What the dialog returns, in order. */
 	dialogResults?: any[];
+	/** Creating a note fails (read-only shared notebook). */
+	failCreate?: boolean;
+	/** Moving this note to the trash fails. */
+	failTrash?: string;
 }
 
 function fakeJoplin(opts: FakeOpts = {}) {
@@ -57,9 +63,24 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	let onSync: (() => any) | null = null;
 	let selected = opts.selected ?? '';
 	let selectedNote = opts.selectedNote ?? '';
-	const notes = new Map<string, any>((opts.notes ?? []).map(n => [n.id, { is_todo: 0, todo_completed: 0, deleted_time: 0, user_updated_time: 1, ...n }]));
+	const notes = new Map<string, any>((opts.notes ?? []).map(n => [n.id, { is_todo: 0, todo_completed: 0, deleted_time: 0, user_updated_time: 1, body: '', markup_language: 1, ...n }]));
 	const noteGets: string[] = [];
-	const tagList = opts.tags ?? [];
+	const tags = new Map<string, any>();
+	const tagData = (id: string, key: string, value: any) => {
+		const tag = tags.get(id);
+		const ud = tag.user_data ? JSON.parse(tag.user_data) : {};
+		ud[PLUGIN_ID] = ud[PLUGIN_ID] || {};
+		if (value === undefined) delete ud[PLUGIN_ID][key];
+		else ud[PLUGIN_ID][key] = { v: value, t: clock };
+		tag.user_data = JSON.stringify(ud);
+		tag.updated_time = ++clock;
+	};
+	for (const t of opts.tags ?? []) {
+		tags.set(t.id, { id: t.id, title: t.title, notes: [...(t.notes ?? [])], user_data: '', updated_time: 1 });
+		if (t.search !== undefined) tagData(t.id, SEARCH_KEY, t.search);
+	}
+	let created = 0;
+	const userDataGets: string[] = [];
 	const searches: string[] = [];
 	const dialogResults = [...(opts.dialogResults ?? [])];
 	const pick = (n: any, fields?: string[]) => { const item: any = {}; for (const field of fields ?? Object.keys(n)) item[field] = n[field]; return item; };
@@ -87,6 +108,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				calls.push({ name: `execute:${name}`, args });
 				if (name === 'openFolder') selected = args[0];
 				if (name === 'openNote') selectedNote = args[0];
+				if (name === 'restoreNote') for (const id of args[0]) notes.get(id).deleted_time = 0;
 			},
 		},
 		workspace: {
@@ -106,10 +128,13 @@ function fakeJoplin(opts: FakeOpts = {}) {
 					});
 					return { items, has_more: false };
 				}
-				if (path.length === 1 && path[0] === 'tags') return { items: tagList.map(t => ({ id: t.id, title: t.title })), has_more: false };
+				if (path.length === 1 && path[0] === 'tags') return { items: [...tags.values()].map(t => pick(t, query?.fields ?? ['id', 'title'])), has_more: false };
 				if (path.length === 3 && path[0] === 'tags') {
-					const tag = tagList.find(t => t.id === path[1]);
-					return { items: (tag?.notes ?? []).map(id => pick(notes.get(id), query?.fields)), has_more: false };
+					const tag = tags.get(path[1]);
+					return { items: (tag?.notes ?? []).map((id: string) => pick(notes.get(id), query?.fields)), has_more: false };
+				}
+				if (path.length === 3 && path[0] === 'notes' && path[2] === 'tags') {
+					return { items: [...tags.values()].filter(t => t.notes.includes(path[1])).map(t => ({ id: t.id, title: t.title })), has_more: false };
 				}
 				if (path.length === 1 && path[0] === 'search') {
 					searches.push(query.query);
@@ -118,7 +143,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				if (path.length === 2 && path[0] === 'notes') {
 					const n = notes.get(path[1]);
 					if (!n) throw new Error('Not Found');
-					return { id: n.id, title: n.title, parent_id: n.parent_id };
+					return pick(n, query?.fields ?? ['id', 'title', 'parent_id']);
 				}
 				if (path.length !== 1 || path[0] !== 'folders') throw new Error(`unexpected get ${path}`);
 				const all = [...folders.values()];
@@ -134,6 +159,29 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				});
 				return { items, has_more: page * limit < all.length };
 			},
+			post: async (path: string[], _q: any, body: any) => {
+				writes.push({ name: 'post', args: [path, body] });
+				if (path.length === 1 && path[0] === 'tags') {
+					if ([...tags.values()].some(t => t.title === body.title)) throw new Error('The tag already exists');
+					const id = `tag${++created}`;
+					tags.set(id, { id, title: body.title, notes: [], user_data: '', updated_time: ++clock });
+					return { id, title: body.title };
+				}
+				if (path.length === 3 && path[0] === 'tags' && path[2] === 'notes') { tags.get(path[1]).notes.push(body.id); return {}; }
+				if (path.length === 1 && path[0] === 'notes') {
+					if (opts.failCreate) throw new Error('read-only');
+					const id = `new${++created}`;
+					notes.set(id, { is_todo: 0, todo_completed: 0, deleted_time: 0, user_updated_time: ++clock, markup_language: 1, ...body, id });
+					return { id };
+				}
+				throw new Error(`unexpected post ${path}`);
+			},
+			delete: async (path: string[], query?: any) => {
+				writes.push({ name: 'del', args: [path, query] });
+				if (path[0] === 'tags') { tags.delete(path[1]); return; }
+				if (path[0] === 'notes') { if (opts.failTrash === path[1]) throw new Error('read-only'); notes.get(path[1]).deleted_time = ++clock; return; }
+				throw new Error(`unexpected delete ${path}`);
+			},
 			put: async (path: string[], _q: any, body: any) => {
 				writes.push({ name: 'put', args: [path, body] });
 				if (path[0] === 'notes') { Object.assign(notes.get(path[1]), body); return; }
@@ -142,11 +190,17 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				f.updated_time = ++clock;
 			},
 			userDataGet: async (type: ModelType, id: string, key: string) => {
+				if (type === ModelType.Tag) {
+					userDataGets.push(id);
+					const ud = tags.get(id)?.user_data;
+					return ud ? JSON.parse(ud)[PLUGIN_ID]?.[key]?.v : undefined;
+				}
 				expect(type).toBe(ModelType.Folder);
 				const ud = folders.get(id).user_data;
 				return ud ? JSON.parse(ud)[PLUGIN_ID]?.[key]?.v : undefined;
 			},
 			userDataSet: async (type: ModelType, id: string, key: string, value: any) => {
+				if (type === ModelType.Tag) { writes.push({ name: 'tagSet', args: [id, key, value] }); tagData(id, key, value); return; }
 				expect(type).toBe(ModelType.Folder);
 				if (id === opts.failFor) throw new Error('disk full');
 				writes.push({ name: 'set', args: [id, key, value] });
@@ -188,7 +242,11 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	tick = async () => { for (const job of jobs) await job(); };
 	const deps = { every: (fn: () => Promise<void>) => { jobs.push(fn); }, platform: opts.platform, writeFile: async () => undefined };
 	return {
-		api, deps, calls, writes, commands, posted, settings, meta, folders, notes, noteGets, searches,
+		api, deps, calls, writes, commands, posted, settings, meta, folders, notes, noteGets, searches, tags, userDataGets,
+		/** Virtual notebooks as stored: hidden tags with their user data. */
+		stored: () => [...tags.values()].filter(t => t.title.startsWith(STORE_TAG_PREFIX)).map(t => ({ id: t.id, ...(t.user_data ? JSON.parse(t.user_data)[PLUGIN_ID]?.[SEARCH_KEY]?.v : {}) })),
+		externalTag: (id: string, title: string, search?: any) => { tags.set(id, { id, title, notes: [], user_data: '', updated_time: ++clock }); if (search !== undefined) tagData(id, SEARCH_KEY, search); },
+		externalSearch: (id: string, search: any) => tagData(id, SEARCH_KEY, search),
 		send: (msg: any) => onMessage.panel(msg),
 		sync: () => (onSync as any)(),
 		tick: () => (tick as any)(),
@@ -715,19 +773,61 @@ describe('tags (0.3)', () => {
 
 describe('virtual notebooks (0.3)', () => {
 	const notes = [{ id: 'n1', parent_id: 'w', title: 'Kick-off' }, { id: 'n2', parent_id: 'p', title: 'Todo', is_todo: 1 }];
-	const stored = (f: any) => JSON.parse(f.settings[SEARCHES_SETTING]);
+	const todos = { id: 'v1', title: `${STORE_TAG_PREFIX}v1`, search: { v: 1, name: 'Todos', query: 'type:todo' } };
+	const add = (name: string, query: string) => ({ id: 'ok', formData: { search: { name, query } } });
 
-	test('adding: the dialog asks for name and query; the new one is saved and listed', async () => {
-		const f = await start({ notes, dialogResults: [{ id: 'ok', formData: { search: { name: 'Offene Aufgaben', query: 'type:todo iscompleted:0' } } }] });
+	test('adding: stored as a hidden tag with the search as synced user data, then listed', async () => {
+		const f = await start({ notes, dialogResults: [add('Offene Aufgaben', 'type:todo iscompleted:0')] });
 		const state = await f.send({ type: 'addSearch' });
-		expect(stored(f)).toEqual([expect.objectContaining({ name: 'Offene Aufgaben', query: 'type:todo iscompleted:0' })]);
-		expect(state.searchRows.map((r: any) => r.title)).toEqual(['Offene Aufgaben']);
+		expect(f.stored()).toEqual([{ id: expect.any(String), v: 1, name: 'Offene Aufgaben', query: 'type:todo iscompleted:0' }]);
+		expect(state.searchRows.map((r: any) => [r.id, r.title])).toEqual([[f.stored()[0].id, 'Offene Aufgaben']]);
+		// Tag titles must be unique; ours are long random ones that nobody types by hand.
+		expect([...f.tags.values()][0].title).toMatch(new RegExp(`^${STORE_TAG_PREFIX.replace(/\./g, '\\.')}[a-z0-9]{12,}$`));
+	});
+
+	test('hidden tags are never shown as tags and cannot become virtual notebooks', async () => {
+		const f = await start({ notes, tags: [todos, { id: 't1', title: 'offen', notes: ['n1'] }] });
+		const state = await f.send({ type: 'ready' });
+		expect(state.tagRows.map((r: any) => r.key)).toEqual(['tag:offen']);
+		expect((await f.send({ type: 'searchFromTag', id: 'v1' })).notice).not.toBe('');
+	});
+
+	test('a virtual notebook added on another device shows up after the next refresh', async () => {
+		const f = await start({ notes });
+		await f.send({ type: 'ready' });
+		f.externalTag('v9', `${STORE_TAG_PREFIX}v9`, { v: 1, name: 'Synced', query: 'tag:x' });
+		await f.tick();
+		expect(f.posted[f.posted.length - 1].state.searchRows.map((r: any) => r.title)).toEqual(['Synced']);
+	});
+
+	test('the user data is read again only when the tag changed', async () => {
+		const f = await start({ notes, tags: [todos] });
+		await f.send({ type: 'ready' });
+		await f.tick();
+		await f.tick();
+		expect(f.userDataGets).toEqual(['v1']);
+		f.externalSearch('v1', { v: 1, name: 'Renamed', query: 'type:todo' });
+		await f.tick();
+		expect(f.userDataGets).toEqual(['v1', 'v1']);
+		expect(f.posted[f.posted.length - 1].state.searchRows.map((r: any) => r.title)).toEqual(['Renamed']);
+	});
+
+	test('a hidden tag with missing, broken or newer data is left out and left alone', async () => {
+		const f = await start({ tags: [
+			{ id: 'a', title: `${STORE_TAG_PREFIX}a` },
+			{ id: 'b', title: `${STORE_TAG_PREFIX}b`, search: { v: 1, name: '', query: 'x' } },
+			{ id: 'c', title: `${STORE_TAG_PREFIX}c`, search: 'nonsense' },
+			{ id: 'd', title: `${STORE_TAG_PREFIX}d`, search: { v: 2, name: 'Future', query: 'x' } },
+		] });
+		const state = await f.send({ type: 'ready' });
+		expect(state.searchRows).toEqual([]);
+		expect(f.writes).toEqual([]);
 	});
 
 	test('the dialog escapes stored text', async () => {
-		const f = await start({ dialogResults: [{ id: 'ok', formData: { search: { name: '<img src=x onerror=alert(1)>', query: 'a"b' } } }, { id: 'cancel' }] });
+		const f = await start({ dialogResults: [add('<img src=x onerror=alert(1)>', 'a"b'), { id: 'cancel' }] });
 		await f.send({ type: 'addSearch' });
-		await f.send({ type: 'editSearch', id: stored(f)[0].id });
+		await f.send({ type: 'editSearch', id: f.stored()[0].id });
 		const html = f.calls.filter(c => c.name === 'dialogs.setHtml').map(c => c.args[1]).pop();
 		expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
 		expect(html).toContain('a&quot;b');
@@ -740,47 +840,181 @@ describe('virtual notebooks (0.3)', () => {
 		expect(f.calls.find(c => c.name === 'dialogs.setFitToContent')?.args).toEqual([SEARCH_DIALOG_ID, false]);
 	});
 
-	test('cancelled or empty: nothing is saved', async () => {
-		const f = await start({ dialogResults: [{ id: 'cancel' }, { id: 'ok', formData: { search: { name: ' ', query: 'x' } } }] });
+	test('cancelled or empty: nothing is created', async () => {
+		const f = await start({ dialogResults: [{ id: 'cancel' }, add(' ', 'x')] });
 		await f.send({ type: 'addSearch' });
 		const state = await f.send({ type: 'addSearch' });
-		expect(f.settings[SEARCHES_SETTING] ?? '[]').toBe('[]');
+		expect(f.tags.size).toBe(0);
+		expect(f.writes).toEqual([]);
 		expect(state.notice).toBe('');
 	});
 
+	test('if the data cannot be stored, the new tag is removed again', async () => {
+		const f = await start({ dialogResults: [add('X', 'y')] });
+		f.api.data.userDataSet = async () => { throw new Error('disk full'); };
+		const state = await f.send({ type: 'addSearch' });
+		expect(f.tags.size).toBe(0);
+		expect(state.notice).toMatch(/disk full/);
+	});
+
 	test('expanding runs the search and lists the notes found', async () => {
-		const f = await start({ notes, searchResults: { 'type:todo': ['n2'] }, values: { [SEARCHES_SETTING]: JSON.stringify([{ id: 's1', name: 'Todos', query: 'type:todo' }]) } });
-		const state = await f.send({ type: 'toggleExtra', key: 'search:s1' });
+		const f = await start({ notes, tags: [todos], searchResults: { 'type:todo': ['n2'] } });
+		const state = await f.send({ type: 'toggleExtra', key: 'search:v1' });
 		expect(f.searches).toContain('type:todo');
-		expect(state.searchRows.map((r: any) => [r.key, r.kind])).toEqual([['search:s1', 'search'], ['search:s1>n2', 'note']]);
+		expect(state.searchRows.map((r: any) => [r.key, r.kind])).toEqual([['search:v1', 'search'], ['search:v1>n2', 'note']]);
 	});
 
 	test('a collapsed virtual notebook does not search', async () => {
-		const f = await start({ notes, values: { [SEARCHES_SETTING]: JSON.stringify([{ id: 's1', name: 'Todos', query: 'type:todo' }]) } });
+		const f = await start({ notes, tags: [todos] });
 		await f.send({ type: 'ready' });
 		expect(f.searches).toEqual([]);
 	});
 
-	test('editing changes name and query; deleting asks first', async () => {
-		const f = await start({
-			answers: [1, 0],
-			values: { [SEARCHES_SETTING]: JSON.stringify([{ id: 's1', name: 'Todos', query: 'type:todo' }]) },
-			dialogResults: [{ id: 'ok', formData: { search: { name: 'Tasks', query: 'type:todo iscompleted:0' } } }],
-		});
-		await f.send({ type: 'editSearch', id: 's1' });
-		expect(stored(f)).toEqual([{ id: 's1', name: 'Tasks', query: 'type:todo iscompleted:0' }]);
-		await f.send({ type: 'deleteSearch', id: 's1' });
-		expect(stored(f).length).toBe(1);
-		await f.send({ type: 'deleteSearch', id: 's1' });
-		expect(stored(f)).toEqual([]);
+	test('editing changes name and query in place; deleting asks first and removes the tag', async () => {
+		const f = await start({ answers: [1, 0], tags: [todos], dialogResults: [add('Tasks', 'type:todo iscompleted:0')] });
+		await f.send({ type: 'editSearch', id: 'v1' });
+		expect(f.stored()).toEqual([{ id: 'v1', v: 1, name: 'Tasks', query: 'type:todo iscompleted:0' }]);
+		await f.send({ type: 'deleteSearch', id: 'v1' });
+		expect(f.tags.has('v1')).toBe(true);
+		await f.send({ type: 'deleteSearch', id: 'v1' });
+		expect(f.tags.has('v1')).toBe(false);
+	});
+
+	test('a normal tag id is never edited or deleted as a virtual notebook', async () => {
+		const f = await start({ tags: [{ id: 't1', title: 'offen' }], dialogResults: [add('X', 'y')] });
+		expect((await f.send({ type: 'editSearch', id: 't1' })).notice).not.toBe('');
+		expect((await f.send({ type: 'deleteSearch', id: 't1' })).notice).not.toBe('');
+		expect(f.tags.has('t1')).toBe(true);
+		expect(f.writes).toEqual([]);
 	});
 
 	test('a tag can become a virtual notebook: the dialog is filled with its query', async () => {
-		const f = await start({ tags: [{ id: 't1', title: 'projekt alpha' }], dialogResults: [{ id: 'ok', formData: { search: { name: 'projekt alpha', query: 'tag:"projekt alpha"' } } }] });
+		const f = await start({ tags: [{ id: 't1', title: 'projekt alpha' }], dialogResults: [add('projekt alpha', 'tag:"projekt alpha"')] });
 		await f.send({ type: 'searchFromTag', id: 't1' });
 		const html = f.calls.filter(c => c.name === 'dialogs.setHtml').map(c => c.args[1]).pop();
 		expect(html).toContain('tag:&quot;projekt alpha&quot;');
-		expect(stored(f)[0].query).toBe('tag:"projekt alpha"');
+		expect(f.stored()[0].query).toBe('tag:"projekt alpha"');
+	});
+
+	test('at most 100', async () => {
+		const many = Array.from({ length: 100 }, (_, i) => ({ id: `v${i}`, title: `${STORE_TAG_PREFIX}v${i}`, search: { v: 1, name: `S${i}`, query: 'x' } }));
+		const f = await start({ tags: many, dialogResults: [add('One more', 'x')] });
+		const state = await f.send({ type: 'addSearch' });
+		expect(f.tags.size).toBe(100);
+		expect(state.notice).not.toBe('');
+	});
+
+	test('removing the plugin data also removes the virtual notebooks', async () => {
+		const f = await start({ answers: [0], tags: [todos, { id: 't1', title: 'offen' }] });
+		await f.commands[REMOVE_DATA_COMMAND].execute();
+		expect([...f.tags.keys()]).toEqual(['t1']);
+	});
+});
+
+describe('combining notes by drag (0.3)', () => {
+	const notes = [
+		{ id: 'a', parent_id: 'w', title: 'Alpha', body: 'Text A ![](:/0123456789abcdef0123456789abcdef)' },
+		{ id: 'b', parent_id: 'p', title: 'Beta', body: 'Text B' },
+		{ id: 'h', parent_id: 'p', title: 'Html', body: '<p>x</p>', markup_language: 2 },
+	];
+	const tags = [{ id: 't1', title: 'eins', notes: ['a'] }, { id: 't2', title: 'zwei', notes: ['a', 'b'] }];
+	const form = (title: string, trash = false) => ({ id: 'ok', formData: { combine: trash ? { title, trash: 'on' } : { title } } });
+	const combined = (f: any) => [...f.notes.values()].find((n: any) => n.id.startsWith('new'));
+
+	test('dropping a note on another asks; the new note goes into the target notebook with both texts and all tags', async () => {
+		const f = await start({ notes, tags, dialogResults: [form('Beta + Alpha')] });
+		const state = await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		expect(f.calls.find(c => c.name === 'dialogs.create' || c.name === 'dialogs.open')?.args).toEqual([COMBINE_DIALOG_ID]);
+		const note = combined(f);
+		expect(note).toMatchObject({ parent_id: 'p', title: 'Beta + Alpha', body: '# Beta\n\nText B\n\n# Alpha\n\nText A ![](:/0123456789abcdef0123456789abcdef)\n' });
+		expect([...f.tags.values()].filter((t: any) => t.notes.includes(note.id)).map((t: any) => t.id).sort()).toEqual(['t1', 't2']);
+		expect(f.notes.get('a').deleted_time).toBe(0);
+		expect(f.notes.get('b').deleted_time).toBe(0);
+		expect(f.calls.find(c => c.name === 'execute:openNote')?.args).toEqual([note.id]);
+		expect(state.notice).toBe('');
+		expect(state.canUndo).toBe(true);
+	});
+
+	test('the dialog shows both titles escaped and proposes the target title', async () => {
+		const f = await start({ notes: [{ id: 'x', parent_id: 'w', title: '<b>X</b>' }, { id: 'y', parent_id: 'w', title: 'Y "1"' }], dialogResults: [{ id: 'cancel' }] });
+		await f.send({ type: 'combineNotes', sourceId: 'x', targetId: 'y' });
+		const html = f.calls.filter(c => c.name === 'dialogs.setHtml').map(c => c.args[1]).pop();
+		expect(html).toContain('&lt;b&gt;X&lt;/b&gt;');
+		expect(html).toContain('value="Y &quot;1&quot;"');
+		expect(html).not.toContain('<b>');
+		expect(f.calls.find(c => c.name === 'dialogs.setFitToContent')?.args).toEqual([COMBINE_DIALOG_ID, false]);
+	});
+
+	test('the panel knows the open note (menu: combine with the open note)', async () => {
+		const f = await start({ notes, selectedNote: 'b' });
+		expect((await f.send({ type: 'ready' })).selectedNoteId).toBe('b');
+	});
+
+	test('cancelled: nothing is written', async () => {
+		const f = await start({ notes, tags, dialogResults: [{ id: 'cancel' }] });
+		await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		expect(f.writes).toEqual([]);
+	});
+
+	test('an empty title falls back to the target title', async () => {
+		const f = await start({ notes, dialogResults: [form('   ')] });
+		await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		expect(combined(f).title).toBe('Beta');
+	});
+
+	test('with the option, both originals go to the trash (not deleted for good)', async () => {
+		const f = await start({ notes, dialogResults: [form('C', true)] });
+		await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		expect(f.notes.get('a').deleted_time).toBeGreaterThan(0);
+		expect(f.notes.get('b').deleted_time).toBeGreaterThan(0);
+		expect(f.writes.filter(w => w.name === 'del').every(w => !w.args[1]?.permanent)).toBe(true);
+	});
+
+	test('undo puts the combined note in the trash and restores trashed originals', async () => {
+		const f = await start({ notes, dialogResults: [form('C', true)] });
+		await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		const id = combined(f).id;
+		const state = await f.send({ type: 'undo' });
+		expect(f.notes.get(id).deleted_time).toBeGreaterThan(0);
+		expect(f.notes.get('a').deleted_time).toBe(0);
+		expect(f.notes.get('b').deleted_time).toBe(0);
+		expect(f.calls.find(c => c.name === 'execute:restoreNote')?.args).toEqual([['a', 'b']]);
+		expect(state.canUndo).toBe(false);
+	});
+
+	test('undo after the combined note was deleted elsewhere does nothing', async () => {
+		const f = await start({ notes, dialogResults: [form('C')] });
+		await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		combined(f).deleted_time = 99;
+		const state = await f.send({ type: 'undo' });
+		expect(state.notice).not.toBe('');
+		expect(f.calls.find(c => c.name === 'execute:restoreNote')).toBeUndefined();
+		expect(state.canUndo).toBe(false);
+	});
+
+	test('the same note, a missing note or an HTML note is refused without writing', async () => {
+		const f = await start({ notes, dialogResults: [form('C'), form('C'), form('C')] });
+		expect((await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'a' })).notice).toBe('');
+		expect((await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'zz' })).notice).not.toBe('');
+		expect((await f.send({ type: 'combineNotes', sourceId: 'h', targetId: 'b' })).notice).not.toBe('');
+		expect(f.writes).toEqual([]);
+		expect(f.calls.find(c => c.name === 'dialogs.open')).toBeUndefined();
+	});
+
+	test('creating fails (read-only notebook): a notice, the originals stay', async () => {
+		const f = await start({ notes, failCreate: true, dialogResults: [form('C', true)] });
+		const state = await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		expect(state.notice).toMatch(/read-only/);
+		expect(f.notes.get('a').deleted_time).toBe(0);
+		expect(state.canUndo).toBe(false);
+	});
+
+	test('an original that cannot go to the trash is reported; undo restores only the trashed one', async () => {
+		const f = await start({ notes, failTrash: 'a', dialogResults: [form('C', true)] });
+		const state = await f.send({ type: 'combineNotes', sourceId: 'a', targetId: 'b' });
+		expect(state.notice).toMatch(/read-only/);
+		await f.send({ type: 'undo' });
+		expect(f.calls.find(c => c.name === 'execute:restoreNote')?.args).toEqual([['b']]);
 	});
 });
 

@@ -62,11 +62,6 @@ async function pages(joplin: Pick<Joplin, 'data'>, path: string[], query: Record
 	return all;
 }
 
-/** All tags (id and title). */
-export async function loadTags(joplin: Pick<Joplin, 'data'>): Promise<{ id: string; title: string }[]> {
-	return (await pages(joplin, ['tags'], { fields: ['id', 'title'] })).filter(t => typeof t?.id === 'string' && typeof t?.title === 'string');
-}
-
 /** Notes of the given tags, sorted. A tag that fails to load is left out. */
 export async function loadTagNotes(joplin: Pick<Joplin, 'data'>, tagIds: string[], sort: NoteSort): Promise<Map<string, SortedNote[]>> {
 	const result = new Map<string, SortedNote[]>();

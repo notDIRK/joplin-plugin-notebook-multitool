@@ -292,7 +292,7 @@
 		return li;
 	}
 
-	/** A note: opens on click, can be dragged onto a notebook, is not a drop target. */
+	/** A note: opens on click; dragged onto a notebook it moves, onto another note it combines. */
 	function noteItem(li, row) {
 		li.classList.add('nm-note');
 		li.appendChild(el('span', 'nm-twisty', ''));
@@ -304,11 +304,36 @@
 		li.appendChild(label);
 		li.addEventListener('click', () => { focusedId = li.dataset.fk; send({ type: 'openNote', id: row.id }); });
 		li.addEventListener('focus', () => { focusedId = li.dataset.fk; });
-		li.addEventListener('contextmenu', (e) => e.preventDefault());
+		li.addEventListener('contextmenu', (e) => { e.preventDefault(); focusedId = li.dataset.fk; openExtraMenu(row, e.clientX, e.clientY); });
+		li.addEventListener('dragover', (e) => {
+			if (!dragId || dragKind !== 'note' || dragId === row.id) return;
+			e.preventDefault();
+			e.dataTransfer.dropEffect = 'copy';
+			if (li.dataset.where !== 'combine') {
+				clearDropMarks();
+				li.dataset.where = 'combine';
+				li.classList.add('nm-drop-combine');
+				li.title = state.t.combineTitle;
+			}
+		});
+		li.addEventListener('dragleave', (e) => {
+			if (!li.contains(e.relatedTarget)) { li.classList.remove('nm-drop-combine'); delete li.dataset.where; li.removeAttribute('title'); }
+		});
+		li.addEventListener('drop', (e) => {
+			e.preventDefault();
+			const id = dragId;
+			const kind = dragKind;
+			dragId = '';
+			dragKind = '';
+			clearDropMarks();
+			if (id && kind === 'note' && id !== row.id) send({ type: 'combineNotes', sourceId: id, targetId: row.id });
+		});
 		li.addEventListener('dragstart', (e) => {
 			dragId = row.id;
 			dragKind = 'note';
-			e.dataTransfer.effectAllowed = 'move';
+			// Move onto a notebook, copy (combine) onto a note: both must be allowed,
+			// or the browser drops the drop silently.
+			e.dataTransfer.effectAllowed = 'copyMove';
 			e.dataTransfer.setData('text/plain', row.id);
 			li.classList.add('nm-dragging');
 		});
@@ -330,7 +355,7 @@
 
 	function clearDropMarks() {
 		for (const node of root.querySelectorAll('.nm-row')) {
-			node.classList.remove('nm-drop-before', 'nm-drop-after', 'nm-drop-inside', 'nm-dragging');
+			node.classList.remove('nm-drop-before', 'nm-drop-after', 'nm-drop-inside', 'nm-drop-combine', 'nm-dragging');
 			delete node.dataset.where;
 		}
 	}
@@ -372,6 +397,7 @@
 			else if (e.key === 'ArrowLeft') { const p = parentIndex(); if (p >= 0) go(p); }
 			else if (e.key === 'Home') go(0);
 			else if (e.key === 'End') go(rows.length - 1);
+			else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { const box = target.getBoundingClientRect(); openExtraMenu(row, box.left + 20, box.bottom); }
 			else handled = false;
 			if (handled) e.preventDefault();
 			return;
@@ -485,7 +511,7 @@
 		});
 	}
 
-	/** Context menu of a tag or virtual notebook. */
+	/** Context menu of a tag, virtual notebook or note. */
 	function openExtraMenu(row, x, y) {
 		const t = state.t;
 		const entries = [];
@@ -494,6 +520,9 @@
 			entries.push([t.deleteSearch, () => send({ type: 'deleteSearch', id: row.id })]);
 		} else if (row.kind === 'tag' && row.id) {
 			entries.push([t.searchFromTag, () => send({ type: 'searchFromTag', id: row.id })]);
+		} else if (row.kind === 'note' && state.selectedNoteId && state.selectedNoteId !== row.id) {
+			// The open note is the target: it comes first, this one below it.
+			entries.push([t.combineWithOpen, () => send({ type: 'combineNotes', sourceId: row.id, targetId: state.selectedNoteId })]);
 		}
 		if (!entries.length) return;
 		closeMenu();

@@ -16,7 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tags as a tree (can be turned off): "project/alpha" below "project"; click opens the tag in Joplin,
   expanding lists its notes in the panel.
 - Virtual notebooks: saved searches in Joplin's search syntax (e.g. `tag:a tag:b` for notes with both tags),
-  up to 100 notes each; add, edit, delete, or create one from a tag. Stored on this device.
+  up to 100 notes each; add, edit, delete, or create one from a tag. They sync: each one is a tag without
+  notes (Joplin lists only tags with notes) holding the search as plugin user data. One tag per virtual
+  notebook, because sync keeps the newer copy of an item as a whole.
+- Combine notes: drag a note onto another note, or right click *Combine with the open note*. A new note in
+  the target's notebook holds both texts below their titles; tags are merged; the originals stay or go to
+  the trash. Undo trashes the new note and restores the originals. HTML notes are refused.
+- *Remove Notebook Multitool data* also deletes the virtual notebooks.
 - The panel takes the notDIRK colours when the notDIRK style is on.
 
 ## [0.2.0] - 2026-12-14

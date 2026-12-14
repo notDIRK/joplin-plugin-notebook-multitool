@@ -1,4 +1,4 @@
-import { buildTagRows, buildSearchRows, parseSearches, newSearch, MAX_SEARCHES } from '../src/extra';
+import { buildTagRows, buildSearchRows, newSearch, MAX_SEARCHES } from '../src/extra';
 
 const tags = [
 	{ id: 't1', title: 'projekt/alpha' },
@@ -41,19 +41,6 @@ describe('buildTagRows', () => {
 });
 
 describe('virtual notebooks', () => {
-	test('parseSearches keeps only valid entries', () => {
-		const raw = JSON.stringify([
-			{ id: 's1', name: 'Open tasks', query: 'type:todo iscompleted:0' },
-			{ id: 's2', name: '', query: 'x' },
-			{ id: 's3', name: 'No query', query: '   ' },
-			'garbage',
-			{ id: 's1', name: 'Duplicate id', query: 'y' },
-		]);
-		expect(parseSearches(raw)).toEqual([{ id: 's1', name: 'Open tasks', query: 'type:todo iscompleted:0' }]);
-		expect(parseSearches('{')).toEqual([]);
-		expect(parseSearches(undefined)).toEqual([]);
-	});
-
 	test('newSearch trims, limits length and refuses empty values', () => {
 		expect(newSearch(' Projekt ', ' tag:a tag:b ', 'id1')).toEqual({ id: 'id1', name: 'Projekt', query: 'tag:a tag:b' });
 		expect(newSearch('', 'tag:a', 'x')).toBeNull();
@@ -75,7 +62,5 @@ describe('virtual notebooks', () => {
 
 	test('there is an upper limit', () => {
 		expect(MAX_SEARCHES).toBeGreaterThanOrEqual(50);
-		const many = Array.from({ length: MAX_SEARCHES + 5 }, (_, i) => ({ id: `s${i}`, name: `N${i}`, query: 'q' }));
-		expect(parseSearches(JSON.stringify(many)).length).toBe(MAX_SEARCHES);
 	});
 });
