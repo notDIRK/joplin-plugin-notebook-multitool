@@ -7,8 +7,12 @@
 - **Eigene Reihenfolge, synchronisiert:** Notizbücher per Ziehen in jede Reihenfolge bringen. Die
   Reihenfolge wird am Notizbuch gespeichert und synchronisiert wie die Notizen. Ähnliche Plugins
   sortieren nach Namen oder speichern eine eigene Reihenfolge nur auf einem Rechner.
-- **Favoriten und Farben, synchronisiert:** Favoriten stehen oben mit ihrem Pfad; eine Farbe erben die
-  Unternotizbücher. Beides synchronisiert ebenfalls.
+- **Favoriten, Farben und Symbole, synchronisiert:** Favoriten stehen oben mit ihrem Pfad; eine Farbe
+  erben die Unternotizbücher; ein Emoji-Symbol kennzeichnet ein Notizbuch. Alles synchronisiert ebenfalls.
+- **Notizen, Schlagwörter und virtuelle Notizbücher in einem Baum:** ein Notizbuch aufklappen zeigt seine
+  Notizen, eine Notiz auf ein Notizbuch ziehen verschiebt sie, Schlagwörter erscheinen als Baum
+  („projekt/alpha“ unter „projekt“), und Suchen lassen sich als virtuelle Notizbücher speichern, z. B. alle
+  Notizen mit den Schlagwörtern *projekt* **und** *offen*. Ein Filter findet alles davon.
 - **Sicher:** Vor dem Verschieben in ein anderes Notizbuch wird gefragt, jede Änderung lässt sich
   rückgängig machen, und ein Sync dazwischen kann den Baum nicht beschädigen.
 - **notDIRK-Stil (optional):** eine dunkle und eine helle Farbschicht für Joplin — fast Schwarz, Cyan
@@ -29,7 +33,17 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
   auf die Mitte = hinein
 - **Tastatur:** Pfeiltasten bewegen und klappen auf/zu, Enter öffnet, **Alt+Hoch/Runter** sortiert um,
   **Umschalt+F10** öffnet das Menü
-- **Favoriten und Farben** per Rechtsklick; Unternotizbücher erben die Farbe
+- **Favoriten, Farben und Symbole** per Rechtsklick; Unternotizbücher erben die Farbe
+- **Notizen im Baum** (abschaltbar): ein aufgeklapptes Notizbuch zeigt seine Notizen, sortiert wie Joplins
+  Notizliste; Klick öffnet, Ziehen auf ein Notizbuch verschiebt (mit Nachfrage, rückgängig machbar)
+- **Filter** über dem Baum: Notizbücher, aufgeklappte Notizen, Schlagwörter und virtuelle Notizbücher nach Namen
+- **Schlagwörter als Baum** (abschaltbar): „projekt/alpha“ steht unter „projekt“; ein Klick zeigt die
+  Notizen in Joplins Notizliste, Aufklappen zeigt sie im Panel
+- **Virtuelle Notizbücher:** ein Name und eine Suche in Joplins Suchsprache, z. B. `tag:projekt tag:offen`
+  (Notizen mit beiden Schlagwörtern) oder `notebook:Arbeit type:todo iscompleted:0`; *+* legt an,
+  Rechtsklick bearbeitet oder löscht, ein Rechtsklick auf ein Schlagwort macht daraus eines. Gespeichert
+  auf diesem Gerät.
+- Das Panel übernimmt die notDIRK-Farben, wenn der notDIRK-Stil an ist
 - **Rückgängig** (↶ im Panel) für jede Änderung
 - **Nachfrage vor dem Verschieben** in ein anderes Notizbuch (abschaltbar unter *Werkzeuge → Optionen → Notebook Multitool*)
 - **Geteilte Notizbücher sind geschützt:** Verschieben in ein geteiltes Notizbuch hinein oder heraus wird abgelehnt
@@ -39,6 +53,8 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
 - Deutsch und Englisch, nach Joplins Spracheinstellung
 
 ![Rechtsklick-Menü mit Favoriten und Farben](images/screenshot-menu.png)
+
+![Panel mit Notizen, einem virtuellen Notizbuch und dem Schlagwort-Baum](images/screenshot-panel-0.3.png)
 
 ### notDIRK-Stil (ab Werk aus, Desktop)
 

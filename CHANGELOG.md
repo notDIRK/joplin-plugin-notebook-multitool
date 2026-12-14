@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Notes in the tree (can be turned off): an expanded notebook lists its notes below its sub-notebooks,
+  sorted like Joplin's note list; click opens, drag onto a notebook moves (asks first, can be undone).
+  Only notes of expanded notebooks are loaded.
+- Filter above the tree for notebooks, loaded notes, tags and virtual notebooks; accents and case do not matter.
+- Icons: an emoji per notebook, synced like order and color. Notebooks with an icon store their data as
+  version 2, so a device still on 0.2 leaves them unchanged instead of dropping the icon.
+- Tags as a tree (can be turned off): "project/alpha" below "project"; click opens the tag in Joplin,
+  expanding lists its notes in the panel.
+- Virtual notebooks: saved searches in Joplin's search syntax (e.g. `tag:a tag:b` for notes with both tags),
+  up to 100 notes each; add, edit, delete, or create one from a tag. Stored on this device.
+- The panel takes the notDIRK colours when the notDIRK style is on.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

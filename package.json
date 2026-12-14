@@ -1,7 +1,7 @@
 {
   "name": "joplin-plugin-notebook-multitool",
   "version": "0.2.0",
-  "description": "Joplin plugin: notebook order, favorites and colors that sync to all your devices. Notebook tree with drag and drop. Optional notDIRK dark/light style and timestamp.",
+  "description": "Notebook tree with notes, tags as a tree and virtual notebooks (saved searches); order, favorites, colors and icons sync to all your devices. Optional: notDIRK dark/light style and a timestamp stamp (desktop and mobile).",
   "scripts": {
     "dist": "webpack --env joplin-plugin-config=buildMain && webpack --env joplin-plugin-config=buildExtraScripts && webpack --env joplin-plugin-config=createArchive",
     "prepare": "npm run dist",
@@ -32,7 +32,10 @@
     "onenote",
     "dark mode",
     "theme",
-    "timestamp"
+    "timestamp",
+    "tags",
+    "virtual notebooks",
+    "saved search"
   ],
   "files": [
     "publish"

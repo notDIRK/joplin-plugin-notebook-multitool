@@ -4,7 +4,7 @@
 	"app_min_version": "3.7",
 	"version": "0.2.0",
 	"name": "Notebook Multitool",
-	"description": "Notebook order, favorites and colors that sync to all your devices, in a notebook tree with drag and drop. Optional: notDIRK dark/light style with notebook-colour accent, and a timestamp stamp (desktop and mobile).",
+	"description": "Notebook tree with notes, tags as a tree and virtual notebooks (saved searches); order, favorites, colors and icons sync to all your devices. Optional: notDIRK dark/light style and a timestamp stamp (desktop and mobile).",
 	"author": "notDIRK",
 	"homepage_url": "https://github.com/notDIRK/joplin-plugin-notebook-multitool",
 	"repository_url": "https://github.com/notDIRK/joplin-plugin-notebook-multitool",
@@ -21,7 +21,12 @@
 		"dark mode",
 		"theme",
 		"timestamp",
-		"date"
+		"date",
+		"tags",
+		"virtual notebooks",
+		"saved search",
+		"filter",
+		"icons"
 	],
 	"categories": [
 		"productivity"
