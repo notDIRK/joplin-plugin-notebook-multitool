@@ -32,6 +32,8 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
 
 ![Notebook Multitool statt Joplins Seitenleiste: eigene Reihenfolge, Farben, Symbole, Favoriten, Notizen, ein virtuelles Notizbuch und Schlagwörter](images/screenshot-sidebar.png)
 
+![Unterseiten im Panel: Kick-off notes mit Action items und Agenda darunter; eine auf eine andere gezogene Notiz bietet Als Unterseite einfügen, Kombinieren oder Abbrechen; das Schlagwort zeigt den Pfad einer Unterseite](images/screenshot-subpages.png)
+
 ## Funktionen
 
 ### Notizbuch-Baum (ab Werk an, Desktop)

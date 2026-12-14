@@ -28,6 +28,8 @@ Every part can be switched on or off on its own under *Tools → Options → Not
 
 ![Notebook Multitool instead of Joplin's sidebar: custom order, colors, icons, favorites, notes, a virtual notebook and tags](images/screenshot-sidebar.png)
 
+![Subpages in the panel: Kick-off notes with Action items and Agenda below it; a note dropped onto another one offers Insert as subpage, Combine or Cancel; the tag shows the path of a subpage](images/screenshot-subpages.png)
+
 ## Features
 
 ### Notebook tree (on by default, desktop)

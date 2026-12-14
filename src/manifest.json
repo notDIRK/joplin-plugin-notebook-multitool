@@ -44,6 +44,10 @@
 			"label": "Notebook Multitool instead of Joplin's sidebar: synced order, colors, icons and favorites, notes, a virtual notebook and tags as a tree (notDIRK style, dark)"
 		},
 		{
+			"src": "images/screenshot-subpages.png",
+			"label": "Subpages: notes below notes in the panel. Drop a note onto another one to insert it as a subpage or combine both; tags show the path of a subpage. Stored with the notebook, synced without conflict copies."
+		},
+		{
 			"src": "images/screenshot-tree.png",
 			"label": "Your own notebook order, colors and favorites in the panel (right), synced to all devices. Joplin's sidebar (left) sorts by name only."
 		},
