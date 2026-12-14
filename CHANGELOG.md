@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-14
+
+### Added
+- *All notes* at the top of the panel: the notes of every notebook in Joplin's sort order, loaded 100 at a
+  time (*Show more*), only while open; the filter narrows it. Plugins cannot switch Joplin's own note list
+  to all notes, so this completes the panel as a replacement for Joplin's sidebar.
+
 ## [0.3.1] - 2026-12-14
 
 ### Added
