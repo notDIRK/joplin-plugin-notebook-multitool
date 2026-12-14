@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Panel instead of Joplin's sidebar (off by default): *View → Notebook Multitool instead of the sidebar* or
+  the switch in the options hides Joplin's sidebar; the panel then offers **+** (new notebook), the trash and
+  a sync button. As plugins cannot place their panel, the first time the plugin opens Joplin's layout mode
+  with a short explanation; Joplin keeps the layout. Switching off brings the sidebar back.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

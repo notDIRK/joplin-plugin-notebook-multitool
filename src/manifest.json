@@ -38,6 +38,10 @@
 	],
 	"screenshots": [
 		{
+			"src": "images/screenshot-sidebar.png",
+			"label": "Notebook Multitool instead of Joplin's sidebar: synced order, colors, icons and favorites, notes, a virtual notebook and tags as a tree (notDIRK style, dark)"
+		},
+		{
 			"src": "images/screenshot-tree.png",
 			"label": "Your own notebook order, colors and favorites in the panel (right), synced to all devices. Joplin's sidebar (left) sorts by name only."
 		},

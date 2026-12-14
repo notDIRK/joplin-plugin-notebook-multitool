@@ -36,6 +36,13 @@ export interface Messages {
 	untitled: string;
 	showTagsLabel: string;
 	showTagsDescription: string;
+	sidebarModeLabel: string;
+	sidebarModeDescription: string;
+	toggleSidebarMode: string;
+	sidebarMoveHint: string;
+	trash: string;
+	newNotebook: string;
+	synchronise: string;
 	tags: string;
 	virtualNotebooks: string;
 	addSearch: string;
@@ -106,6 +113,13 @@ const en: Messages = {
 	untitled: 'Untitled',
 	showTagsLabel: 'Show tags in the panel',
 	showTagsDescription: 'Tags as a tree below the notebooks: "project/alpha" goes below "project". Click a tag to list its notes in Joplin.',
+	sidebarModeLabel: 'Use the panel instead of Joplin\'s sidebar',
+	sidebarModeDescription: 'Hides Joplin\'s sidebar and shows the panel with trash, new notebook and sync. Move the panel to the left once in Joplin\'s layout mode (View → Change application layout); Joplin keeps it there.',
+	toggleSidebarMode: 'Notebook Multitool instead of the sidebar',
+	sidebarMoveHint: 'Joplin\'s sidebar is now hidden. Plugins cannot move their panel themselves, so please do it once:\n\nIn the layout mode that opens next, click the left arrow (←) on the "Notebook Multitool" panel again and again until the panel is the leftmost column. On the way it sometimes sits above or below a neighbour; just keep clicking. Then press Escape. Joplin keeps the layout.',
+	trash: 'Trash',
+	newNotebook: 'New notebook',
+	synchronise: 'Synchronise',
 	tags: 'Tags',
 	virtualNotebooks: 'Virtual notebooks',
 	addSearch: 'New virtual notebook',
@@ -179,6 +193,13 @@ const de: Messages = {
 	untitled: 'Ohne Titel',
 	showTagsLabel: 'Schlagwörter im Panel zeigen',
 	showTagsDescription: 'Schlagwörter als Baum unter den Notizbüchern: „projekt/alpha“ steht unter „projekt“. Ein Klick zeigt die Notizen in Joplins Notizliste.',
+	sidebarModeLabel: 'Panel statt Joplins Seitenleiste verwenden',
+	sidebarModeDescription: 'Blendet Joplins Seitenleiste aus und zeigt das Panel mit Papierkorb, neuem Notizbuch und Synchronisieren. Das Panel einmal im Layout-Modus von Joplin nach links verschieben (Ansicht → Anwendungslayout ändern); Joplin merkt es sich.',
+	toggleSidebarMode: 'Notebook Multitool statt Seitenleiste',
+	sidebarMoveHint: 'Joplins Seitenleiste ist jetzt ausgeblendet. Plugins können ihr Panel nicht selbst verschieben, deshalb bitte einmal von Hand:\n\nIm Layout-Modus, der sich gleich öffnet, beim Panel „Notebook Multitool“ so oft auf den Pfeil nach links (←) klicken, bis das Panel die Spalte ganz links ist. Unterwegs steht es manchmal über oder unter einer Nachbarspalte; einfach weiterklicken. Dann Escape drücken. Joplin merkt sich das Layout.',
+	trash: 'Papierkorb',
+	newNotebook: 'Neues Notizbuch',
+	synchronise: 'Synchronisieren',
 	tags: 'Schlagwörter',
 	virtualNotebooks: 'Virtuelle Notizbücher',
 	addSearch: 'Neues virtuelles Notizbuch',

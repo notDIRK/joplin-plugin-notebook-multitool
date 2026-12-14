@@ -12,6 +12,8 @@
   a notebook to move it or onto another note to combine both, browse tags as a tree ("project/alpha"
   below "project") and save searches as virtual notebooks that sync to all your devices, e.g. all notes
   with the tags *project* **and** *open*. A filter finds any of it.
+- **Instead of Joplin's sidebar (optional):** one switch hides Joplin's sidebar and turns the panel into
+  your sidebar, with trash, new notebook and sync. Place it on the left once and Joplin keeps it there.
 - **Safe:** moving a notebook into another one asks first, every change can be undone, and a sync in
   between cannot break the tree.
 - **notDIRK style (optional):** a dark and a light colour layer for Joplin — near-black, cyan and
@@ -21,7 +23,7 @@
 
 Every part can be switched on or off on its own under *Tools → Options → Notebook Multitool*.
 
-![Notebook Multitool panel with custom order, colors and favorites](images/screenshot-tree.png)
+![Notebook Multitool instead of Joplin's sidebar: custom order, colors, icons, favorites, notes, a virtual notebook and tags](images/screenshot-sidebar.png)
 
 ## Features
 
@@ -53,6 +55,17 @@ Every part can be switched on or off on its own under *Tools → Options → Not
 - **Remove all plugin data** with one command (*Tools → Remove Notebook Multitool data from all notebooks…*);
   notebooks and notes are not touched
 - English and German, following Joplin's language
+
+### Instead of Joplin's sidebar (off by default, desktop)
+
+*View → Notebook Multitool instead of the sidebar* (or the switch under *Tools → Options → Notebook Multitool*)
+hides Joplin's sidebar and adds what the panel needs to replace it: **+** for a new notebook, the trash and
+a sync button. Plugins cannot place their panel themselves; the first time, the plugin opens Joplin's
+layout mode and asks you to click the left arrow on the panel until it is the leftmost column (on the way
+it sometimes sits above or below a neighbour; keep clicking), then press Escape. Joplin keeps that layout.
+Switching off brings Joplin's sidebar back; the panel stays where you put it.
+
+![Panel with custom order, colors and favorites next to Joplin's sidebar](images/screenshot-tree.png)
 
 ![Right click menu with favorites and colors](images/screenshot-menu.png)
 

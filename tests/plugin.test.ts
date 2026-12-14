@@ -1,4 +1,4 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID, SIDEBAR_SETTING, SIDEBAR_COMMAND, TRASH_FOLDER_ID } from '../src/plugin';
 import { STORE_TAG_PREFIX, SEARCH_KEY } from '../src/searchStore';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
@@ -35,6 +35,10 @@ interface FakeOpts {
 	failCreate?: boolean;
 	/** Moving this note to the trash fails. */
 	failTrash?: string;
+	/** Joplin saves ui.layout later: toggleSideBar does not change it at once. */
+	lateLayout?: boolean;
+	/** The panel is visible (default true). */
+	panelVisible?: boolean;
 }
 
 function fakeJoplin(opts: FakeOpts = {}) {
@@ -61,6 +65,8 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	const posted: any[] = [];
 	const onMessage: Record<string, (msg: any) => Promise<any>> = {};
 	let onSync: (() => any) | null = null;
+	const changeHandlers: ((event: { keys: string[] }) => any)[] = [];
+	let panelVisible = opts.panelVisible ?? true;
 	let selected = opts.selected ?? '';
 	let selectedNote = opts.selectedNote ?? '';
 	const notes = new Map<string, any>((opts.notes ?? []).map(n => [n.id, { is_todo: 0, todo_completed: 0, deleted_time: 0, user_updated_time: 1, body: '', markup_language: 1, ...n }]));
@@ -97,7 +103,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 			value: async (key: string) => settings[key],
 			setValue: async (key: string, value: any) => { settings[key] = value; },
 			globalValue: async (key: string) => (key === 'locale' ? opts.locale ?? 'en_GB' : opts.globals?.[key]),
-			onChange: async () => undefined,
+			onChange: async (cb: any) => { changeHandlers.push(cb); },
 		},
 		plugins: { dataDir: async () => '/data' },
 		window: { loadChromeCssFile: record('loadChromeCssFile'), loadNoteCssFile: record('loadNoteCssFile') },
@@ -109,6 +115,10 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				if (name === 'openFolder') selected = args[0];
 				if (name === 'openNote') selectedNote = args[0];
 				if (name === 'restoreNote') for (const id of args[0]) notes.get(id).deleted_time = 0;
+				if (name === 'toggleSideBar' && opts.globals?.['ui.layout'] && !opts.lateLayout) {
+					const side = opts.globals['ui.layout'].children.find((c: any) => c.key === 'sideBar');
+					side.visible = side.visible === false;
+				}
 			},
 		},
 		workspace: {
@@ -219,8 +229,8 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				addScript: record('panels.addScript'),
 				onMessage: async (h: string, cb: any) => { onMessage[h] = cb; },
 				postMessage: (_h: string, msg: any) => { posted.push(msg); },
-				visible: async () => true,
-				show: record('panels.show'),
+				visible: async () => panelVisible,
+				show: async (...args: any[]) => { calls.push({ name: 'panels.show', args }); panelVisible = args[1] !== false; },
 			},
 			menuItems: { create: record('menuItems.create') },
 			toolbarButtons: { create: record('toolbarButtons.create') },
@@ -248,6 +258,8 @@ function fakeJoplin(opts: FakeOpts = {}) {
 		externalTag: (id: string, title: string, search?: any) => { tags.set(id, { id, title, notes: [], user_data: '', updated_time: ++clock }); if (search !== undefined) tagData(id, SEARCH_KEY, search); },
 		externalSearch: (id: string, search: any) => tagData(id, SEARCH_KEY, search),
 		send: (msg: any) => onMessage.panel(msg),
+		/** The user changes a setting on the options page. */
+		changeSetting: async (key: string, value: any) => { settings[key] = value; for (const cb of changeHandlers) await cb({ keys: [key] }); },
 		sync: () => (onSync as any)(),
 		tick: () => (tick as any)(),
 		externalChange: (id: string, change: any) => { Object.assign(folders.get(id), change); folders.get(id).updated_time = ++clock; },
@@ -1036,5 +1048,93 @@ describe('panel in the notDIRK style (0.3)', () => {
 		f.settings[THEME_SETTING] = true;
 		await f.tick();
 		expect(f.posted[f.posted.length - 1].state.panelVars).not.toBeNull();
+	});
+});
+
+describe('panel instead of the sidebar', () => {
+	const KEY = `plugin-view-${PLUGIN_ID}-${PANEL_ID}`;
+	const layout = (order: string[], hidden: string[] = []) => ({ key: 'root', children: order.map(key => ({ key, visible: !hidden.includes(key) })) });
+	const executed = (f: any) => f.calls.filter((c: any) => c.name.startsWith('execute:')).map((c: any) => c.name.slice(8));
+
+	test('a public switch, off by default, and a command in the View menu', async () => {
+		const f = await start();
+		const registered = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
+		expect(registered[SIDEBAR_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: false, public: true });
+		expect(f.calls.filter(c => c.name === 'menuItems.create').map(c => [c.args[1], c.args[2]])).toContainEqual([SIDEBAR_COMMAND, MenuItemLocation.View]);
+		expect(f.commands[SIDEBAR_COMMAND]).toBeDefined();
+	});
+
+	test('switching on hides the sidebar, shows the panel and offers the layout mode to move it left', async () => {
+		const f = await start({ panelVisible: false, globals: { 'ui.layout': layout(['sideBar', 'noteList', 'editor', KEY]) }, answers: [0] });
+		await f.commands[SIDEBAR_COMMAND].execute();
+		expect(f.settings[SIDEBAR_SETTING]).toBe(true);
+		expect(executed(f)).toEqual(['toggleSideBar', 'toggleLayoutMoveMode']);
+		expect(f.calls.find(c => c.name === 'execute:toggleLayoutMoveMode')?.args).toEqual([true]);
+		expect(f.calls.find(c => c.name === 'panels.show')?.args).toEqual(['panel', true]);
+		expect(f.calls.find(c => c.name === 'showMessageBox')?.args[0]).toMatch(/left/i);
+	});
+
+	test('the layout mode is not opened when the user cancels the hint', async () => {
+		const f = await start({ globals: { 'ui.layout': layout(['sideBar', 'noteList', 'editor', KEY]) }, answers: [1] });
+		await f.commands[SIDEBAR_COMMAND].execute();
+		expect(executed(f)).toEqual(['toggleSideBar']);
+	});
+
+	test('with the panel already on the left there is no hint', async () => {
+		const f = await start({ globals: { 'ui.layout': layout([KEY, 'sideBar', 'noteList', 'editor']) } });
+		await f.commands[SIDEBAR_COMMAND].execute();
+		expect(executed(f)).toEqual(['toggleSideBar']);
+		expect(f.calls.find(c => c.name === 'showMessageBox')).toBeUndefined();
+	});
+
+	test('switching off brings the sidebar back', async () => {
+		const f = await start({ values: { [SIDEBAR_SETTING]: true }, globals: { 'ui.layout': layout([KEY, 'sideBar', 'noteList', 'editor'], ['sideBar']) } });
+		await f.commands[SIDEBAR_COMMAND].execute();
+		expect(f.settings[SIDEBAR_SETTING]).toBe(false);
+		expect(executed(f)).toEqual(['toggleSideBar']);
+	});
+
+	test('the switch on the options page works too, and the change is applied once only', async () => {
+		const f = await start({ globals: { 'ui.layout': layout([KEY, 'sideBar', 'noteList', 'editor']) } });
+		await f.changeSetting(SIDEBAR_SETTING, true);
+		await f.changeSetting(SIDEBAR_SETTING, true);
+		expect(executed(f)).toEqual(['toggleSideBar']);
+		await f.commands[SIDEBAR_COMMAND].execute();
+		await f.changeSetting(SIDEBAR_SETTING, false);
+		expect(executed(f)).toEqual(['toggleSideBar', 'toggleSideBar']);
+	});
+
+	test('the command and the change event that follows it toggle the sidebar once, even before Joplin saved the layout', async () => {
+		const f = await start({ lateLayout: true, globals: { 'ui.layout': layout([KEY, 'sideBar', 'noteList', 'editor']) } });
+		await f.commands[SIDEBAR_COMMAND].execute();
+		await f.changeSetting(SIDEBAR_SETTING, true);
+		expect(executed(f)).toEqual(['toggleSideBar']);
+	});
+
+	test('in sidebar mode the panel offers trash, new notebook and sync', async () => {
+		const f = await start({ values: { [SIDEBAR_SETTING]: true } });
+		const state = await f.send({ type: 'ready' });
+		expect(state.sidebarMode).toBe(true);
+		await f.send({ type: 'openTrash' });
+		await f.send({ type: 'newFolder' });
+		await f.send({ type: 'sync' });
+		expect(executed(f)).toEqual(['openFolder', 'newFolder', 'synchronize']);
+		expect(f.calls.find(c => c.name === 'execute:openFolder')?.args).toEqual([TRASH_FOLDER_ID]);
+		expect(TRASH_FOLDER_ID).toBe('de1e7ede1e7ede1e7ede1e7ede1e7ede');
+	});
+
+	test('the panel is redrawn at once when the mode changes', async () => {
+		const f = await start({ globals: { 'ui.layout': layout([KEY, 'sideBar', 'noteList', 'editor']) } });
+		await f.send({ type: 'ready' });
+		await f.tick();
+		await f.commands[SIDEBAR_COMMAND].execute();
+		expect(f.posted[f.posted.length - 1]?.state.sidebarMode).toBe(true);
+		await f.commands[SIDEBAR_COMMAND].execute();
+		expect(f.posted[f.posted.length - 1]?.state.sidebarMode).toBe(false);
+	});
+
+	test('without sidebar mode the panel stays as it is', async () => {
+		const f = await start();
+		expect((await f.send({ type: 'ready' })).sidebarMode).toBe(false);
 	});
 });

@@ -43,8 +43,16 @@
 	undoButton.type = 'button';
 	undoButton.disabled = true;
 	undoButton.addEventListener('click', () => send({ type: 'undo' }));
+	// Only in sidebar mode: a new notebook button, as in Joplin's sidebar.
+	const newFolderButton = el('button', 'nm-undo nm-new-folder', '+');
+	newFolderButton.type = 'button';
+	newFolderButton.hidden = true;
+	newFolderButton.addEventListener('click', () => send({ type: 'newFolder' }));
+	const tools = el('span', 'nm-tools');
+	tools.appendChild(newFolderButton);
+	tools.appendChild(undoButton);
 	header.appendChild(titleNode);
-	header.appendChild(undoButton);
+	header.appendChild(tools);
 	const filterInput = el('input', 'nm-filter');
 	filterInput.type = 'search';
 	filterInput.autocomplete = 'off';
@@ -88,6 +96,9 @@
 		undoButton.title = t.undo;
 		undoButton.setAttribute('aria-label', t.undo);
 		undoButton.disabled = !state.canUndo;
+		newFolderButton.hidden = !state.sidebarMode;
+		newFolderButton.title = t.newNotebook;
+		newFolderButton.setAttribute('aria-label', t.newNotebook);
 		filterInput.placeholder = t.filterPlaceholder;
 		filterInput.setAttribute('aria-label', t.filterPlaceholder);
 		if (document.activeElement !== filterInput && filterInput.value !== (state.filter || '')) filterInput.value = state.filter || '';
@@ -137,9 +148,25 @@
 		}
 		state.rows.forEach((row, index) => tree.appendChild(treeItem(row, index, 'rows')));
 		body.appendChild(tree);
+		if (state.sidebarMode) {
+			const trash = el('button', 'nm-fav-button nm-trash');
+			trash.type = 'button';
+			trash.appendChild(el('span', 'nm-icon', '🗑'));
+			trash.appendChild(el('span', 'nm-label', t.trash));
+			trash.addEventListener('click', () => send({ type: 'openTrash' }));
+			body.appendChild(trash);
+		}
 		body.appendChild(extraSection('searches', 'searchRows', t.virtualNotebooks, t.noSearches));
 		if (state.showTags) body.appendChild(extraSection('tags', 'tagRows', t.tags, t.noTags));
 		body.appendChild(el('div', 'nm-help', t.keyboardHelp));
+		if (state.sidebarMode) {
+			const bar = el('div', 'nm-syncbar');
+			const sync = el('button', 'nm-sync', `⟳ ${t.synchronise}`);
+			sync.type = 'button';
+			sync.addEventListener('click', () => send({ type: 'sync' }));
+			bar.appendChild(sync);
+			body.appendChild(bar);
+		}
 
 		if (hadFocus) focusRow(focusedId);
 	}

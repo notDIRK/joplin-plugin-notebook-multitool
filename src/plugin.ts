@@ -13,6 +13,8 @@ import { DropPosition } from './folderTree';
 import { Deps as TimestampDeps, setupTimestamp } from './timestamp/feature';
 import { setupTheme, THEME_SETTING } from './theme/feature';
 import { panelVars } from './theme/css';
+import { layoutState, panelLayoutKey, sidebarActions } from './sidebar';
+import { PLUGIN_ID as OWN_ID } from './load';
 
 export { PLUGIN_ID } from './load';
 export const PANEL_ID = 'notebookMultitool.panel';
@@ -27,6 +29,10 @@ export const TIMESTAMP_SETTING = 'notebookMultitool.feature.timestamp';
 export const SHOW_NOTES_SETTING = 'notebookMultitool.showNotes';
 export const SHOW_TAGS_SETTING = 'notebookMultitool.showTags';
 export const EXTRA_EXPANDED_SETTING = 'notebookMultitool.expandedExtra';
+export const SIDEBAR_SETTING = 'notebookMultitool.replaceSidebar';
+export const SIDEBAR_COMMAND = 'notebookMultitool.toggleSidebarMode';
+/** Joplin's trash, a virtual notebook with a fixed id (getTrashFolderId). */
+export const TRASH_FOLDER_ID = 'de1e7ede1e7ede1e7ede1e7ede1e7ede';
 export const SEARCH_DIALOG_ID = 'notebookMultitoolSearchDialog';
 export const COMBINE_DIALOG_ID = 'notebookMultitoolCombineDialog';
 
@@ -101,6 +107,14 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			section: SECTION,
 			label: t.confirmMoveLabel,
 			description: t.confirmMoveDescription,
+		},
+		[SIDEBAR_SETTING]: {
+			value: false,
+			type: SettingItemType.Bool,
+			public: true,
+			section: SECTION,
+			label: t.sidebarModeLabel,
+			description: t.sidebarModeDescription,
 		},
 		[SHOW_NOTES_SETTING]: {
 			value: true,
@@ -263,7 +277,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const sections = { tags: extra.showTags && extraExpanded.has('section:tags'), searches: extraExpanded.has('section:searches') };
 		const tagRows = sections.tags ? buildTagRows(extra.tags, extraExpanded, extra.tagNotes, filter, current.selectedNote) : [];
 		const searchRows = sections.searches ? buildSearchRows(extra.searches, extraExpanded, extra.searchNotes, filter, current.selectedNote) : [];
-		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
+		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, sidebarMode: !!(await joplin.settings.value(SIDEBAR_SETTING)), notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -565,6 +579,18 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			return commit(planMetaChange(data.folders, data.metas, String(msg.id ?? ''), { icon }));
 		},
 		undo: async () => undo(),
+		openTrash: async () => {
+			await joplin.commands.execute('openFolder', TRASH_FOLDER_ID);
+			return '';
+		},
+		newFolder: async () => {
+			await joplin.commands.execute('newFolder');
+			return '';
+		},
+		sync: async () => {
+			await joplin.commands.execute('synchronize');
+			return '';
+		},
 	};
 
 	// One message at a time, so a drop and a refresh never interleave their writes.
@@ -691,7 +717,40 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		},
 	});
 
+	// ---- Panel instead of Joplin's sidebar ---------------------------------------
+	// The mode the layout was last brought to: a change through the command and
+	// the onChange event that follows it must not toggle the sidebar twice.
+	let appliedMode = !!(await joplin.settings.value(SIDEBAR_SETTING));
+	const applySidebarMode = async () => {
+		const on = !!(await joplin.settings.value(SIDEBAR_SETTING));
+		if (on === appliedMode) return;
+		appliedMode = on;
+		const layout = layoutState(await joplin.settings.globalValue('ui.layout'), panelLayoutKey(OWN_ID, PANEL_ID));
+		const actions = sidebarActions({ ...layout, panelVisible: await joplin.views.panels.visible(panel) }, on);
+		if (actions.toggleSideBar) await joplin.commands.execute('toggleSideBar');
+		if (actions.showPanel) await joplin.views.panels.show(panel, true);
+		if (actions.moveHint && (await joplin.views.dialogs.showMessageBox(t.sidebarMoveHint)) === 0) {
+			await joplin.commands.execute('toggleLayoutMoveMode', true);
+		}
+		// The mode is not part of the tree signature: force a redraw.
+		lastSignature = '';
+		await push();
+	};
+	await joplin.settings.onChange(async event => {
+		if (event.keys.includes(SIDEBAR_SETTING)) await applySidebarMode();
+	});
+	await joplin.commands.register({
+		name: SIDEBAR_COMMAND,
+		label: t.toggleSidebarMode,
+		iconName: 'fas fa-columns',
+		execute: async () => {
+			await joplin.settings.setValue(SIDEBAR_SETTING, !(await joplin.settings.value(SIDEBAR_SETTING)));
+			await applySidebarMode();
+		},
+	});
+
 	await tryMenu(joplin, 'notebookMultitoolToggleMenu', TOGGLE_COMMAND, MenuItemLocation.View);
+	await tryMenu(joplin, 'notebookMultitoolSidebarMenu', SIDEBAR_COMMAND, MenuItemLocation.View);
 	await tryMenu(joplin, 'notebookMultitoolRemoveDataMenu', REMOVE_DATA_COMMAND, MenuItemLocation.Tools);
 }
 

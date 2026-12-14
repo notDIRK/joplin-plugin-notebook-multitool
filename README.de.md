@@ -14,6 +14,9 @@
   beide, Schlagwörter erscheinen als Baum („projekt/alpha“ unter „projekt“), und Suchen lassen sich als
   virtuelle Notizbücher speichern, die auf alle Geräte synchronisieren, z. B. alle Notizen mit den
   Schlagwörtern *projekt* **und** *offen*. Ein Filter findet alles davon.
+- **Statt Joplins Seitenleiste (optional):** ein Schalter blendet Joplins Seitenleiste aus und macht das
+  Panel zur Seitenleiste, mit Papierkorb, neuem Notizbuch und Synchronisieren. Einmal nach links legen,
+  Joplin merkt es sich.
 - **Sicher:** Vor dem Verschieben in ein anderes Notizbuch wird gefragt, jede Änderung lässt sich
   rückgängig machen, und ein Sync dazwischen kann den Baum nicht beschädigen.
 - **notDIRK-Stil (optional):** eine dunkle und eine helle Farbschicht für Joplin — fast Schwarz, Cyan
@@ -23,7 +26,7 @@
 
 Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* einzeln ein- und ausschalten.
 
-![Notebook-Multitool-Panel mit eigener Reihenfolge, Farben und Favoriten](images/screenshot-tree.png)
+![Notebook Multitool statt Joplins Seitenleiste: eigene Reihenfolge, Farben, Symbole, Favoriten, Notizen, ein virtuelles Notizbuch und Schlagwörter](images/screenshot-sidebar.png)
 
 ## Funktionen
 
@@ -62,6 +65,18 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
 ![Rechtsklick-Menü mit Favoriten und Farben](images/screenshot-menu.png)
 
 ![Panel mit Notizen, einem virtuellen Notizbuch und dem Schlagwort-Baum](images/screenshot-panel-0.3.png)
+
+### Statt Joplins Seitenleiste (ab Werk aus, Desktop)
+
+*Ansicht → Notebook Multitool statt Seitenleiste* (oder der Schalter unter *Werkzeuge → Optionen → Notebook
+Multitool*) blendet Joplins Seitenleiste aus und ergänzt, was das Panel als Ersatz braucht: **+** für ein
+neues Notizbuch, den Papierkorb und einen Knopf zum Synchronisieren. Plugins können ihr Panel nicht selbst
+platzieren; beim ersten Mal öffnet das Plugin Joplins Layout-Modus und bittet darum, beim Panel so oft auf
+den Pfeil nach links zu klicken, bis es die Spalte ganz links ist (unterwegs steht es manchmal über oder
+unter einer Nachbarspalte; einfach weiterklicken), dann Escape. Joplin merkt sich das Layout. Ausschalten
+holt Joplins Seitenleiste zurück; das Panel bleibt, wo es ist.
+
+![Panel mit eigener Reihenfolge, Farben und Favoriten neben Joplins Seitenleiste](images/screenshot-tree.png)
 
 ### notDIRK-Stil (ab Werk aus, Desktop)
 
