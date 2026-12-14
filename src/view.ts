@@ -40,6 +40,8 @@ export interface ViewRow {
 	icon?: string;
 	favorite: boolean;
 	selected: boolean;
+	/** Filter: the title matches. */
+	match?: boolean;
 }
 
 export interface Favorite {
@@ -66,7 +68,12 @@ export interface ViewOptions {
 	/** Notes are shown in the tree; defaults to true when notes are given. */
 	showNotes?: boolean;
 	selectedNoteId?: string;
+	/** Text typed into the panel filter; empty = the normal tree. */
+	filter?: string;
 }
+
+/** Lower case without accents, for the filter. */
+export const normalize = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 
 export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expanded: Set<string>, selectedId: string, options: ViewOptions = {}): View {
 	const notes = options.notes ?? new Map<string, NoteEntry[]>();
@@ -77,13 +84,32 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 	const rows: ViewRow[] = [];
 	const favorites: Favorite[] = [];
 
-	const walk = (nodes: FolderNode[], depth: number, inherited: string | undefined, path: string[], visible: boolean) => {
+	// Filter: a notebook is relevant if its title matches, one of its loaded notes
+	// matches, or something below it is relevant.
+	const query = normalize((options.filter ?? '').trim());
+	const matches = (title: string) => normalize(title).includes(query);
+	const relevantCache = new Map<string, boolean>();
+	const relevant = (node: FolderNode): boolean => {
+		let r = relevantCache.get(node.id);
+		if (r === undefined) {
+			r = matches(node.title) || (notes.get(node.id) ?? []).some(n => matches(n.title)) || node.children.some(relevant);
+			relevantCache.set(node.id, r);
+		}
+		return r;
+	};
+
+	/** filtering: true while inside the parents of matches (not inside a matching notebook). */
+	const walk = (nodes: FolderNode[], depth: number, inherited: string | undefined, path: string[], visible: boolean, filtering: boolean) => {
 		for (const node of nodes) {
 			const meta = metas.get(node.id) ?? {};
 			const color = meta.color ?? inherited;
-			const isOpen = expanded.has(node.id);
+			const shown = visible && (!filtering || relevant(node));
+			const isMatch = filtering && matches(node.title);
+			// Parents of matches open by themselves; a match keeps its own state.
+			const isOpen = filtering && !isMatch ? true : expanded.has(node.id);
 			const hasChildren = node.children.length > 0 || mayHaveNotes(node.id);
-			if (visible) {
+			const filterBelow = filtering && !isMatch;
+			if (shown) {
 				rows.push({
 					kind: 'folder',
 					id: node.id,
@@ -96,12 +122,14 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 					icon: meta.icon,
 					favorite: !!meta.favorite,
 					selected: node.id === selectedId,
+					match: isMatch,
 				});
 			}
 			if (meta.favorite) favorites.push({ id: node.id, title: node.title, path: path.join(' / '), color, icon: meta.icon });
-			walk(node.children, depth + 1, color, [...path, node.title], visible && isOpen);
-			if (visible && isOpen && showNotes) {
+			walk(node.children, depth + 1, color, [...path, node.title], shown && isOpen, filterBelow);
+			if (shown && isOpen && showNotes) {
 				for (const note of notes.get(node.id) ?? []) {
+					if (filterBelow && !matches(note.title)) continue;
 					rows.push({
 						kind: 'note',
 						id: note.id,
@@ -120,7 +148,7 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 			}
 		}
 	};
-	walk(tree, 0, undefined, [], true);
+	walk(tree, 0, undefined, [], true, query !== '');
 	return { rows, favorites };
 }
 

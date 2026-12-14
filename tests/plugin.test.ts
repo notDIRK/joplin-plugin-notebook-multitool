@@ -630,3 +630,25 @@ describe('moving notes (0.3)', () => {
 		expect(state.notice).toBe(state.t.noticeInvalid);
 	});
 });
+
+describe('filter (0.3)', () => {
+	test('the panel sends the filter text; the state shows only matches and echoes the text', async () => {
+		const f = await start();
+		const state = await f.send({ type: 'filter', text: 'proj' });
+		expect(ids(state)).toEqual(['w', 'w1']);
+		expect(state.filter).toBe('proj');
+		expect(ids(await f.send({ type: 'filter', text: '' }))).toEqual(['a', 'p', 'w']);
+	});
+
+	test('the filter does not change the saved expanded state', async () => {
+		const f = await start();
+		await f.send({ type: 'filter', text: 'proj' });
+		expect(JSON.parse(f.settings[EXPANDED_SETTING])).toEqual([]);
+	});
+
+	test('overlong or non-text filters are cut or ignored', async () => {
+		const f = await start();
+		expect((await f.send({ type: 'filter', text: 'x'.repeat(500) })).filter.length).toBe(200);
+		expect((await f.send({ type: 'filter', text: { evil: 1 } })).filter).toBe('');
+	});
+});

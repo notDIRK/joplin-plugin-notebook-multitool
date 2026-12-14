@@ -34,6 +34,8 @@ export interface Messages {
 	icon: string;
 	showNotesLabel: string;
 	untitled: string;
+	filterPlaceholder: string;
+	noMatch: string;
 	showNotesDescription: string;
 	noIcon: string;
 	colorNames: Record<string, string>;
@@ -78,6 +80,8 @@ const en: Messages = {
 	icon: 'Icon',
 	showNotesLabel: 'Show notes in the tree',
 	untitled: 'Untitled',
+	filterPlaceholder: 'Filter notebooks…',
+	noMatch: 'Nothing matches the filter.',
 	showNotesDescription: 'An expanded notebook lists its notes below its sub-notebooks, sorted like Joplin\'s note list. Click a note to open it.',
 	noIcon: 'No icon',
 	colorNames: {
@@ -125,6 +129,8 @@ const de: Messages = {
 	icon: 'Symbol',
 	showNotesLabel: 'Notizen im Baum zeigen',
 	untitled: 'Ohne Titel',
+	filterPlaceholder: 'Notizbücher filtern…',
+	noMatch: 'Nichts passt zum Filter.',
 	showNotesDescription: 'Ein aufgeklapptes Notizbuch zeigt seine Notizen unter den Unter-Notizbüchern, sortiert wie Joplins Notizliste. Ein Klick öffnet die Notiz.',
 	noIcon: 'Kein Symbol',
 	colorNames: {

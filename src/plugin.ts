@@ -122,6 +122,8 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	let lastSignature = '';
 	let lastSelected = '';
 	let expanded = new Set<string>();
+	/** Panel filter; per session, not saved. */
+	let filter = '';
 	try {
 		const parsed = JSON.parse(String((await joplin.settings.value(EXPANDED_SETTING)) || '[]'));
 		if (Array.isArray(parsed)) expanded = new Set(parsed.filter(x => typeof x === 'string'));
@@ -187,8 +189,8 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		lastSelected = selected;
 		lastSignature = current.sig;
 		const metas = new Map([...loaded.metas].map(([id, r]) => [id, r.meta]));
-		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote });
-		return { ...view, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
+		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote, filter });
+		return { ...view, filter, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -296,6 +298,10 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		},
 		open: async msg => {
 			await joplin.commands.execute('openFolder', String(msg.id ?? ''));
+			return '';
+		},
+		filter: async msg => {
+			filter = typeof msg.text === 'string' ? msg.text.slice(0, 200) : '';
 			return '';
 		},
 		openNote: async msg => {

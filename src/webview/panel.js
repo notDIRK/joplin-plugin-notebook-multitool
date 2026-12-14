@@ -33,23 +33,48 @@
 	const rowsById = () => new Map((state ? state.rows : []).map((r, i) => [r.id, { row: r, index: i }]));
 
 	// ---- Drawing -----------------------------------------------------------
+	// Header and filter are built once, so typing in the filter keeps focus and
+	// caret; everything below them is redrawn from each state.
+	const header = el('div', 'nm-header');
+	const titleNode = el('span', 'nm-title');
+	const undoButton = el('button', 'nm-undo', '↶');
+	undoButton.type = 'button';
+	undoButton.disabled = true;
+	undoButton.addEventListener('click', () => send({ type: 'undo' }));
+	header.appendChild(titleNode);
+	header.appendChild(undoButton);
+	const filterInput = el('input', 'nm-filter');
+	filterInput.type = 'search';
+	filterInput.autocomplete = 'off';
+	filterInput.spellcheck = false;
+	let filterTimer = 0;
+	filterInput.addEventListener('input', () => {
+		clearTimeout(filterTimer);
+		filterTimer = setTimeout(() => send({ type: 'filter', text: filterInput.value }), 150);
+	});
+	filterInput.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && filterInput.value) { filterInput.value = ''; send({ type: 'filter', text: '' }); e.preventDefault(); }
+		else if (e.key === 'ArrowDown') { const first = root.querySelector('.nm-row'); if (first) focusRow(first.dataset.id); e.preventDefault(); }
+	});
+	const body = el('div', 'nm-body');
+	root.appendChild(header);
+	root.appendChild(filterInput);
+	root.appendChild(body);
+
 	function render(next) {
 		pending = null;
-		const hadFocus = root.contains(document.activeElement) && !(menu && menu.contains(document.activeElement));
+		const active = document.activeElement;
+		const hadFocus = !!(active && active.classList && active.classList.contains('nm-row') && root.contains(active));
 		state = next;
 		const t = state.t;
-		root.textContent = '';
-
-		const header = el('div', 'nm-header');
-		header.appendChild(el('span', 'nm-title', t.panelTitle));
-		const undo = el('button', 'nm-undo', '↶');
-		undo.type = 'button';
-		undo.title = t.undo;
-		undo.setAttribute('aria-label', t.undo);
-		undo.disabled = !state.canUndo;
-		undo.addEventListener('click', () => send({ type: 'undo' }));
-		header.appendChild(undo);
-		root.appendChild(header);
+		titleNode.textContent = t.panelTitle;
+		undoButton.title = t.undo;
+		undoButton.setAttribute('aria-label', t.undo);
+		undoButton.disabled = !state.canUndo;
+		filterInput.placeholder = t.filterPlaceholder;
+		filterInput.setAttribute('aria-label', t.filterPlaceholder);
+		if (document.activeElement !== filterInput && filterInput.value !== (state.filter || '')) filterInput.value = state.filter || '';
+		body.textContent = '';
 
 		const notice = el('div', 'nm-notice');
 		notice.setAttribute('role', 'status');
@@ -58,7 +83,7 @@
 			notice.classList.add('nm-visible');
 			notice.addEventListener('click', () => notice.classList.remove('nm-visible'));
 		}
-		root.appendChild(notice);
+		body.appendChild(notice);
 
 		if (state.favorites.length) {
 			const section = el('div', 'nm-favorites');
@@ -79,18 +104,18 @@
 				list.appendChild(item);
 			}
 			section.appendChild(list);
-			root.appendChild(section);
+			body.appendChild(section);
 		}
 
 		const tree = el('ul', 'nm-tree');
 		tree.setAttribute('role', 'tree');
 		tree.setAttribute('aria-label', t.treeLabel);
-		if (!state.rows.length) root.appendChild(el('div', 'nm-empty', t.empty));
+		if (!state.rows.length) body.appendChild(el('div', 'nm-empty', state.filter ? t.noMatch : t.empty));
 		const ids = new Set(state.rows.map(r => r.id));
 		if (!ids.has(focusedId)) focusedId = (state.rows.find(r => r.selected) || state.rows[0] || {}).id || '';
 		state.rows.forEach((row, index) => tree.appendChild(treeItem(row, index)));
-		root.appendChild(tree);
-		root.appendChild(el('div', 'nm-help', t.keyboardHelp));
+		body.appendChild(tree);
+		body.appendChild(el('div', 'nm-help', t.keyboardHelp));
 
 		if (hadFocus) focusRow(focusedId);
 	}
@@ -123,6 +148,7 @@
 		li.draggable = true;
 		li.style.paddingLeft = `${4 + row.depth * 14}px`;
 		if (row.selected) li.classList.add('nm-selected');
+		if (row.match) li.classList.add('nm-match');
 		if (row.color && state.colors[row.color]) li.style.setProperty('--nm-color', state.colors[row.color]);
 		if (row.kind === 'note') return noteItem(li, row);
 

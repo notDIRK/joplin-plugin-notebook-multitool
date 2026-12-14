@@ -137,3 +137,32 @@ describe('notes in the tree (0.3)', () => {
 		expect(withNotes(['w'], 'n1').rows.find(r => r.id === 'n1')?.selected).toBe(true);
 	});
 });
+
+describe('filter (0.3)', () => {
+	const notes = new Map([['w', [{ id: 'n1', title: 'Alpha minutes' }, { id: 'n2', title: 'Budget' }]]]);
+	const filtered = (filter: string, expanded: string[] = []) =>
+		buildView(folders, new Map(), new Set(expanded), '', { notes, filter });
+
+	test('shows matches with their parents opened, nothing else', () => {
+		const rows = filtered('alp').rows;
+		expect(rows.map(r => r.id)).toEqual(['w', 'w1', 'w11', 'n1']);
+		expect(rows.find(r => r.id === 'w11')).toMatchObject({ match: true });
+		expect(rows.find(r => r.id === 'w')).toMatchObject({ match: false, expanded: true });
+	});
+
+	test('case and accents do not matter', () => {
+		expect(filtered('MEETINGS').rows.map(r => r.id)).toContain('w2');
+		const accented = buildView([{ id: 'x', parent_id: '', title: 'Café' }], new Map(), new Set(), '', { filter: 'cafe' });
+		expect(accented.rows.map(r => r.id)).toEqual(['x']);
+	});
+
+	test('a matching notebook shows its content as usual when expanded', () => {
+		const rows = filtered('work', ['w']).rows;
+		expect(rows.map(r => r.id)).toEqual(['w', 'w2', 'w1', 'n1', 'n2']);
+	});
+
+	test('no match: no rows; empty filter: the normal tree', () => {
+		expect(filtered('zzz').rows).toEqual([]);
+		expect(filtered('  ').rows.map(r => r.id)).toEqual(['p', 'w']);
+	});
+});
