@@ -26,7 +26,7 @@ export const SHOW_NOTES_SETTING = 'notebookMultitool.showNotes';
 export const SHOW_TAGS_SETTING = 'notebookMultitool.showTags';
 export const SEARCHES_SETTING = 'notebookMultitool.searches';
 export const EXTRA_EXPANDED_SETTING = 'notebookMultitool.expandedExtra';
-const SEARCH_DIALOG = 'notebookMultitoolSearchDialog';
+export const SEARCH_DIALOG_ID = 'notebookMultitoolSearchDialog';
 
 const escapeHtml = (text: string) =>
 	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -479,11 +479,13 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	/** Opens the dialog; id null = a new virtual notebook. Returns a notice. */
 	const editSearch = async (id: string | null, name: string, query: string): Promise<string> => {
 		if (!dialog) {
-			dialog = await joplin.views.dialogs.create(SEARCH_DIALOG);
+			dialog = await joplin.views.dialogs.create(SEARCH_DIALOG_ID);
+			// Fit to content measures the form too narrow and cuts it off (Joplin 3.7).
+			await joplin.views.dialogs.setFitToContent(dialog, false);
 			await joplin.views.dialogs.setButtons(dialog, [{ id: 'ok', title: t.save }, { id: 'cancel', title: t.cancel }]);
 		}
 		await joplin.views.dialogs.setHtml(dialog, `
-			<form name="search" class="nm-search-form" style="min-width:420px;font-family:sans-serif">
+			<form name="search" class="nm-search-form" style="max-width:560px;font-family:sans-serif">
 				<h3 style="margin-top:0">${escapeHtml(id ? t.editSearch : t.addSearch)}</h3>
 				<p><label>${escapeHtml(t.searchName)}<br><input name="name" style="width:100%" maxlength="100" value="${escapeHtml(name)}"></label></p>
 				<p><label>${escapeHtml(t.searchQuery)}<br><input name="query" style="width:100%" maxlength="1000" value="${escapeHtml(query)}"></label></p>

@@ -1,4 +1,4 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCHES_SETTING } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCHES_SETTING, SEARCH_DIALOG_ID } from '../src/plugin';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
@@ -732,6 +732,12 @@ describe('virtual notebooks (0.3)', () => {
 		expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
 		expect(html).toContain('a&quot;b');
 		expect(html).not.toContain('<img');
+	});
+
+	test('the dialog does not size itself to its content (Joplin measures too narrow and cuts the form)', async () => {
+		const f = await start({ dialogResults: [{ id: 'cancel' }] });
+		await f.send({ type: 'addSearch' });
+		expect(f.calls.find(c => c.name === 'dialogs.setFitToContent')?.args).toEqual([SEARCH_DIALOG_ID, false]);
 	});
 
 	test('cancelled or empty: nothing is saved', async () => {
