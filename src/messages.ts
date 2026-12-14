@@ -31,6 +31,8 @@ export interface Messages {
 	removeFavorite: string;
 	color: string;
 	noColor: string;
+	icon: string;
+	noIcon: string;
 	colorNames: Record<string, string>;
 	empty: string;
 	treeLabel: string;
@@ -70,6 +72,8 @@ const en: Messages = {
 	removeFavorite: 'Remove from favorites',
 	color: 'Color',
 	noColor: 'No color',
+	icon: 'Icon',
+	noIcon: 'No icon',
 	colorNames: {
 		red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal',
 		blue: 'Blue', purple: 'Purple', pink: 'Pink', grey: 'Grey',
@@ -112,6 +116,8 @@ const de: Messages = {
 	removeFavorite: 'Aus Favoriten entfernen',
 	color: 'Farbe',
 	noColor: 'Keine Farbe',
+	icon: 'Symbol',
+	noIcon: 'Kein Symbol',
 	colorNames: {
 		red: 'Rot', orange: 'Orange', yellow: 'Gelb', green: 'Grün', teal: 'Türkis',
 		blue: 'Blau', purple: 'Lila', pink: 'Pink', grey: 'Grau',

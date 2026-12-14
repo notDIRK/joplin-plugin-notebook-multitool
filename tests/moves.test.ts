@@ -104,3 +104,21 @@ describe('invert', () => {
 		]);
 	});
 });
+
+describe('icon (0.3)', () => {
+	test('an icon survives a move', () => {
+		const result = planMove(folders, metas({ a: { order: 1000 }, b: { order: 2000 }, c: { order: 3000, icon: '🚀' } }), 'c', 'a', 'before');
+		expect((result as any).changes[0].after.meta).toEqual({ order: 0, icon: '🚀' });
+	});
+
+	test('setting and removing an icon', () => {
+		const set = planMetaChange(folders, metas({}), 'a', { icon: '📚' }) as { changes: Change[] };
+		expect(set.changes[0].after.meta).toEqual({ icon: '📚' });
+		const removed = planMetaChange(folders, metas({ a: { icon: '📚', color: 'red' } }), 'a', { icon: undefined }) as { changes: Change[] };
+		expect(removed.changes[0].after.meta).toEqual({ color: 'red' });
+	});
+
+	test('an invalid icon is refused', () => {
+		expect(planMetaChange(folders, metas({}), 'a', { icon: 'Hallo' })).toEqual({ error: 'invalid' });
+	});
+});

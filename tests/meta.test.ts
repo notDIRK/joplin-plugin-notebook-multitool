@@ -1,4 +1,4 @@
-import { readMeta, storedMeta, metaFromUserData, COLORS, META_VERSION } from '../src/meta';
+import { readMeta, storedMeta, metaFromUserData, COLORS, META_VERSION, ICONS, isIcon } from '../src/meta';
 
 const PLUGIN = 'io.github.notdirk.notebook-multitool';
 
@@ -74,5 +74,46 @@ describe('metaFromUserData', () => {
 		for (const r of ['', undefined, '{', 'null', '[]', '{"x":1}']) {
 			expect(metaFromUserData(r as any, PLUGIN)).toEqual({ meta: {}, writable: true });
 		}
+	});
+});
+
+describe('icon (0.3)', () => {
+	test('an emoji icon is read from version 2 data, which stays writable', () => {
+		expect(readMeta({ v: 2, o: 5, i: '📁' })).toEqual({ meta: { order: 5, icon: '📁' }, writable: true });
+	});
+
+	test('emoji with modifiers or joiners count as one icon', () => {
+		for (const i of ['👍🏽', '👩‍💻', '❤️', '🇩🇪']) expect(readMeta({ v: 2, i }).meta.icon).toBe(i);
+	});
+
+	test('text, several emoji, markup and overlong values are not an icon', () => {
+		for (const i of ['A', 'ab', '1', ' ', '', '📁📁', '<b>', 'x'.repeat(40), 42, null]) {
+			expect(readMeta({ v: 2, i }).meta.icon).toBeUndefined();
+		}
+	});
+
+	test('with an icon the data is stored as version 2, so 0.2 devices do not overwrite it', () => {
+		expect(storedMeta({ order: 1000, icon: '⭐' })).toEqual({ v: 2, o: 1000, i: '⭐' });
+	});
+
+	test('without an icon the data stays version 1, so 0.2 devices can still write it', () => {
+		expect(storedMeta({ order: 1000, color: 'red' })).toEqual({ v: 1, o: 1000, c: 'red' });
+	});
+
+	test('version 1 and 2 are writable, version 3 is not', () => {
+		expect(readMeta({ v: 1 }).writable).toBe(true);
+		expect(readMeta({ v: 2 }).writable).toBe(true);
+		expect(readMeta({ v: 3 }).writable).toBe(false);
+		expect(META_VERSION).toBe(2);
+	});
+
+	test('round trip with icon', () => {
+		const meta = { order: 3, favorite: true, color: 'blue', icon: '🚀' };
+		expect(readMeta(storedMeta(meta)).meta).toEqual(meta);
+	});
+
+	test('ICONS offered in the menu are all valid icons', () => {
+		expect(ICONS.length).toBeGreaterThanOrEqual(16);
+		for (const i of ICONS) expect(isIcon(i)).toBe(true);
 	});
 });

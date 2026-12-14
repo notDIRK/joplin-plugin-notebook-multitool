@@ -387,7 +387,7 @@ describe('drop', () => {
 	});
 
 	test('data of a newer version is not overwritten', async () => {
-		const f = await start({ folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 2, o: 1 } }] });
+		const f = await start({ folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 3, o: 1 } }] });
 		const state = await f.send({ type: 'favorite', id: 'a' });
 		expect(f.writes.filter(w => w.args[0] === 'a')).toEqual([]);
 		expect(state.notice).toBe(state.t.noticeReadonly);
@@ -456,7 +456,7 @@ describe('undo', () => {
 describe('remove plugin data', () => {
 	test('after confirming, our data is deleted from every notebook that has some', async () => {
 		// 'a' holds data of a newer version with no field this version knows: it is ours too.
-		const f = await start({ answers: [0], folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 2, x: 'future' } }] });
+		const f = await start({ answers: [0], folders: [...basic.slice(0, 3), { id: 'a', parent_id: '', title: 'Archive', meta: { v: 3, x: 'future' } }] });
 		await f.send({ type: 'favorite', id: 'w' });
 		f.writes.length = 0;
 		await f.commands[REMOVE_DATA_COMMAND].execute();
@@ -469,5 +469,29 @@ describe('remove plugin data', () => {
 		const f = await start({ answers: [1], folders: [{ id: 'a', parent_id: '', title: 'A', meta: { v: 1, f: true } }] });
 		await f.commands[REMOVE_DATA_COMMAND].execute();
 		expect(f.writes).toEqual([]);
+	});
+});
+
+describe('icon (0.3)', () => {
+	test('the menu sends an icon: it is stored as version 2 and shown', async () => {
+		const f = await start();
+		const state = await f.send({ type: 'icon', id: 'p', icon: '🏠' });
+		expect(f.writes.find(w => w.args[0] === 'p')).toMatchObject({ name: 'set', args: ['p', 'm', { v: 2, i: '🏠' }] });
+		expect(state.rows.find((r: any) => r.id === 'p').icon).toBe('🏠');
+		expect(state.icons).toContain('🏠');
+	});
+
+	test('no icon removes it; with nothing else set the data is deleted', async () => {
+		const f = await start();
+		await f.send({ type: 'icon', id: 'p', icon: '🏠' });
+		await f.send({ type: 'icon', id: 'p', icon: null });
+		expect(f.writes[f.writes.length - 1]).toMatchObject({ name: 'delete', args: ['p', 'm'] });
+	});
+
+	test('text instead of an emoji is refused', async () => {
+		const f = await start();
+		const state = await f.send({ type: 'icon', id: 'p', icon: 'Hallo' });
+		expect(f.writes).toEqual([]);
+		expect(state.notice).toBe(state.t.noticeInvalid);
 	});
 });

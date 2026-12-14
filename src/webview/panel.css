@@ -65,3 +65,12 @@ body { margin: 0; }
 }
 .nm-menu-item:hover, .nm-menu-item:focus { background: var(--joplin-background-color-hover3, #eee); outline: none; }
 .nm-menu-item[aria-current="true"] { font-weight: bold; }
+/* Icons (0.3) */
+.nm-icon { width: 1.2em; flex: none; text-align: center; line-height: 1; }
+.nm-icon-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 2px 8px; }
+.nm-icon-item {
+	font-size: 1.1em; line-height: 1; padding: 4px 0; cursor: pointer; color: inherit;
+	background: transparent; border: 1px solid transparent; border-radius: 4px;
+}
+.nm-icon-item:hover, .nm-icon-item:focus { background: var(--joplin-background-color-hover3, #eee); outline: none; }
+.nm-icon-item[aria-current="true"] { border-color: currentColor; }

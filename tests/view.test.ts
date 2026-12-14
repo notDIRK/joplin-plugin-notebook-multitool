@@ -95,3 +95,12 @@ describe('signature', () => {
 		expect(sig({}, 'a')).not.toBe(s);
 	});
 });
+
+describe('icon (0.3)', () => {
+	test('rows and favorites carry the own icon; children do not inherit it', () => {
+		const v = view({ expanded: ['w'], metas: { w: { icon: '💼', favorite: true } } });
+		expect(v.rows.find(r => r.id === 'w')?.icon).toBe('💼');
+		expect(v.rows.find(r => r.id === 'w2')?.icon).toBeUndefined();
+		expect(v.favorites[0].icon).toBe('💼');
+	});
+});

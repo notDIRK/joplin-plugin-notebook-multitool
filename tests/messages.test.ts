@@ -26,3 +26,8 @@ describe('messagesFor', () => {
 		expect(messagesFor('en').confirmMove('Alpha', '')).toMatch(/Alpha/);
 	});
 });
+
+test('icon texts exist (0.3)', () => {
+	expect(messagesFor('de').icon).toBe('Symbol');
+	expect(messagesFor('en').noIcon).toBe('No icon');
+});

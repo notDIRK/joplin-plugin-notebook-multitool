@@ -22,6 +22,8 @@ export interface ViewRow {
 	/** Color shown: own or inherited from the nearest parent with one. */
 	color?: string;
 	ownColor?: string;
+	/** Own icon (not inherited). */
+	icon?: string;
 	favorite: boolean;
 	selected: boolean;
 }
@@ -32,6 +34,7 @@ export interface Favorite {
 	/** Titles of the parents, top first, joined with " / ". */
 	path: string;
 	color?: string;
+	icon?: string;
 }
 
 export interface View {
@@ -62,11 +65,12 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 					expanded: isOpen && node.children.length > 0,
 					color,
 					ownColor: meta.color,
+					icon: meta.icon,
 					favorite: !!meta.favorite,
 					selected: node.id === selectedId,
 				});
 			}
-			if (meta.favorite) favorites.push({ id: node.id, title: node.title, path: path.join(' / '), color });
+			if (meta.favorite) favorites.push({ id: node.id, title: node.title, path: path.join(' / '), color, icon: meta.icon });
 			walk(node.children, depth + 1, color, [...path, node.title], visible && isOpen);
 		}
 	};

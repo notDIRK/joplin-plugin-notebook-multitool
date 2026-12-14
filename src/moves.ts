@@ -1,4 +1,4 @@
-import { COLORS, Meta, ReadMeta } from './meta';
+import { COLORS, isIcon, Meta, ReadMeta } from './meta';
 import { ancestorIds, FolderEntry } from './view';
 import { DropPosition, planDrop } from './folderTree';
 
@@ -26,6 +26,7 @@ const clean = (meta: Meta): Meta => {
 	if (meta.order !== undefined) out.order = meta.order;
 	if (meta.favorite) out.favorite = true;
 	if (meta.color) out.color = meta.color;
+	if (meta.icon) out.icon = meta.icon;
 	return out;
 };
 
@@ -71,11 +72,12 @@ export function planMove(folders: FolderEntry[], metas: Map<string, ReadMeta>, d
 	return finish(changes, metas, moved);
 }
 
-/** Plans setting favorite or color of one notebook. */
-export function planMetaChange(folders: FolderEntry[], metas: Map<string, ReadMeta>, id: string, patch: Partial<Pick<Meta, 'favorite' | 'color'>>): PlanResult {
+/** Plans setting favorite, color or icon of one notebook. */
+export function planMetaChange(folders: FolderEntry[], metas: Map<string, ReadMeta>, id: string, patch: Partial<Pick<Meta, 'favorite' | 'color' | 'icon'>>): PlanResult {
 	const folder = folders.find(f => f.id === id);
 	if (!folder) return { error: 'invalid' };
 	if (patch.color !== undefined && !Object.prototype.hasOwnProperty.call(COLORS, patch.color)) return { error: 'invalid' };
+	if (patch.icon !== undefined && !isIcon(patch.icon)) return { error: 'invalid' };
 	const meta = clean(metaOf(metas, id));
 	return finish([{ id, before: { parent_id: folder.parent_id, meta }, after: { parent_id: folder.parent_id, meta: clean({ ...meta, ...patch }) } }], metas, false);
 }

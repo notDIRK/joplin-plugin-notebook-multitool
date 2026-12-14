@@ -1,6 +1,6 @@
 import type Joplin from 'api/Joplin';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
-import { COLORS, META_KEY, storedMeta } from './meta';
+import { COLORS, ICONS, META_KEY, storedMeta } from './meta';
 import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
@@ -135,7 +135,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		lastSignature = signature(loaded.folders, selected);
 		const metas = new Map([...loaded.metas].map(([id, r]) => [id, r.meta]));
 		const view = buildView(loaded.folders, metas, expanded, selected);
-		return { ...view, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS };
+		return { ...view, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -244,6 +244,11 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			const data = await load();
 			const color = msg.color === null || msg.color === undefined ? undefined : String(msg.color);
 			return commit(planMetaChange(data.folders, data.metas, String(msg.id ?? ''), { color }));
+		},
+		icon: async msg => {
+			const data = await load();
+			const icon = msg.icon === null || msg.icon === undefined ? undefined : String(msg.icon);
+			return commit(planMetaChange(data.folders, data.metas, String(msg.id ?? ''), { icon }));
 		},
 		undo: async () => undo(),
 	};

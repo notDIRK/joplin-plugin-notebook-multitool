@@ -67,7 +67,7 @@
 				const item = el('li', 'nm-fav');
 				const button = el('button', 'nm-fav-button');
 				button.type = 'button';
-				button.appendChild(dot(fav.color));
+				button.appendChild(mark(fav.color, fav.icon));
 				button.appendChild(el('span', 'nm-label', fav.title));
 				if (fav.path) button.appendChild(el('span', 'nm-path', fav.path));
 				button.title = fav.path ? `${fav.path} / ${fav.title}` : fav.title;
@@ -101,6 +101,14 @@
 		return d;
 	}
 
+	/** The icon if one is set, otherwise the color dot. */
+	function mark(color, icon) {
+		if (!icon) return dot(color);
+		const span = el('span', 'nm-icon', icon);
+		span.setAttribute('aria-hidden', 'true');
+		return span;
+	}
+
 	function treeItem(row, index) {
 		const li = el('li', 'nm-row');
 		li.setAttribute('role', 'treeitem');
@@ -119,7 +127,7 @@
 		twisty.setAttribute('aria-hidden', 'true');
 		twisty.addEventListener('click', (e) => { e.stopPropagation(); if (row.hasChildren) send({ type: 'toggle', id: row.id }); });
 		li.appendChild(twisty);
-		li.appendChild(dot(row.color));
+		li.appendChild(mark(row.color, row.icon));
 		li.appendChild(el('span', 'nm-label', row.title));
 		if (row.favorite) {
 			const star = el('span', 'nm-star', '★');
@@ -270,6 +278,22 @@
 			if (ownColor === name) item.setAttribute('aria-current', 'true');
 		}
 		add(t.noColor, () => send({ type: 'color', id, color: null }), dot(''));
+
+		const row = state.rows.find(r => r.id === id) || state.favorites.find(f => f.id === id) || {};
+		menu.appendChild(el('div', 'nm-menu-section', t.icon));
+		const grid = el('div', 'nm-icon-grid');
+		for (const icon of state.icons || []) {
+			const item = el('button', 'nm-icon-item', icon);
+			item.type = 'button';
+			item.setAttribute('role', 'menuitem');
+			item.setAttribute('aria-label', icon);
+			if (row.icon === icon) item.setAttribute('aria-current', 'true');
+			item.addEventListener('click', () => { closeMenu(true); send({ type: 'icon', id, icon }); });
+			grid.appendChild(item);
+			items.push(item);
+		}
+		menu.appendChild(grid);
+		add(t.noIcon, () => send({ type: 'icon', id, icon: null }));
 
 		document.body.appendChild(menu);
 		const box = menu.getBoundingClientRect();
