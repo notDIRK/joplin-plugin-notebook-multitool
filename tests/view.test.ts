@@ -166,3 +166,45 @@ describe('filter (0.3)', () => {
 		expect(filtered('  ').rows.map(r => r.id)).toEqual(['p', 'w']);
 	});
 });
+
+describe('subpages (0.4)', () => {
+	// Notes of Private in the order of the note list; b and c are subpages of a, d of c.
+	const notes = new Map([['p', [{ id: 'a', title: 'Plan' }, { id: 'b', title: 'Budget' }, { id: 'c', title: 'Contacts' }, { id: 'd', title: 'Dentist' }, { id: 'e', title: 'Email' }]]]);
+	const noteParents = new Map([['p', { b: 'a', c: 'a', d: 'c' }]]);
+	const rows = (expanded: string[], filter = '', selectedNoteId = '') =>
+		buildView(folders, new Map(), new Set(expanded), '', { notes, noteParents, filter, selectedNoteId }).rows.filter(r => r.kind === 'note');
+
+	test('a collapsed note hides its subpages; it shows that it has some', () => {
+		expect(rows(['p']).map(r => [r.id, r.depth, r.hasChildren, r.expanded])).toEqual([
+			['a', 1, true, false],
+			['e', 1, false, false],
+		]);
+	});
+
+	test('expanded notes show their subpages one level deeper, with the parent note', () => {
+		expect(rows(['p', 'a', 'c']).map(r => [r.id, r.depth, r.parentNoteId ?? ''])).toEqual([
+			['a', 1, ''],
+			['b', 2, 'a'],
+			['c', 2, 'a'],
+			['d', 3, 'c'],
+			['e', 1, ''],
+		]);
+	});
+
+	test('the filter shows the parents of a matching subpage, opened', () => {
+		expect(rows([], 'dentist').map(r => [r.id, r.match])).toEqual([
+			['a', false],
+			['c', false],
+			['d', true],
+		]);
+	});
+
+	test('a selected subpage opens its parents', () => {
+		expect(rows(['p'], '', 'd').map(r => r.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+	});
+
+	test('without hierarchy data the notes stay flat', () => {
+		const flat = buildView(folders, new Map(), new Set(['p']), '', { notes }).rows.filter(r => r.kind === 'note');
+		expect(flat.map(r => r.depth)).toEqual([1, 1, 1, 1, 1]);
+	});
+});

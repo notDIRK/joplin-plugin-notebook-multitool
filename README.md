@@ -8,6 +8,9 @@
   syncs like your notes. Similar plugins sort by name or keep a custom order on one computer only.
 - **Synced favorites, colors and icons:** favorites appear on top with their path; a color is inherited
   by the sub-notebooks; an emoji icon marks a notebook. All of it syncs too.
+- **Subpages — notes below notes (new in 0.4):** press Tab on a note in the panel, or drag a note onto
+  another one and pick *Insert as subpage*. Subpages open and close like notebooks and move with their
+  note. The hierarchy is stored with the notebook, not in the note, so it syncs without conflict copies.
 - **Notes, tags and virtual notebooks in one tree:** open a notebook to see its notes, drag a note onto
   a notebook to move it or onto another note to combine both, browse tags as a tree ("project/alpha"
   below "project") and save searches as virtual notebooks that sync to all your devices, e.g. all notes
@@ -36,6 +39,12 @@ Every part can be switched on or off on its own under *Tools → Options → Not
 - **Favorites, colors and icons** by right click; colors are inherited by sub-notebooks
 - **Notes in the tree** (can be turned off): an open notebook lists its notes, sorted like Joplin's note
   list; click to open, drag onto a notebook to move (asks first, can be undone)
+- **Subpages** (can be turned off): **Tab** puts a note below the note above it, **Shift+Tab** moves it one
+  level up. Drag a note onto another note and pick *Insert as subpage* (or *Combine…*). Right click a note:
+  *New subpage*, *Move up one level*. A note dragged into another notebook takes its subpages along (asks
+  first, can be undone). Joplin's own note list stays flat; the hierarchy shows in the panel. If a note
+  goes to the trash, its subpages move up one level and return below it when it is restored. A note
+  moved in Joplin itself lands on the top level of its new notebook; nothing is lost.
 - **Combine notes:** drag a note onto another note (or right click a note: *Combine with the open note*).
   A new note in the target's notebook gets both texts, each below its title as a heading; tags are
   merged, attachments stay linked. The originals stay, or go to the trash if you tick the box. Undo
@@ -100,7 +109,9 @@ both would add a button and use Ctrl+Alt+D.
 
 ## How the sync works
 
-The order, favorite flag and color are stored as plugin data on each notebook (Joplin's *user data*).
+The order, favorite flag, color, icon and the subpages of its notes are stored as plugin data on each
+notebook (Joplin's *user data*). Subpages are stored with the notebook on purpose: data on the note would
+change the note, and editing it on two devices at once would make Joplin create a conflict copy.
 They travel with the notebook through every sync target Joplin supports. A drop writes only the notebook
 you moved, so two devices rarely change the same notebook. Joplin's own sidebar keeps sorting by name;
 the custom order shows in the plugin's panel.

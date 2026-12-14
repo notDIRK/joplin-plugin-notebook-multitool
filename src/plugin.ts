@@ -5,7 +5,7 @@ import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
 import { ancestorIds, buildView, FolderEntry, signature } from './view';
-import { ALL_NOTES_STEP, loadAllNotes, loadNotes, loadTagNotes, runSearches, SortedNote } from './notes';
+import { ALL_NOTES_STEP, loadAllNotes, loadNotes, loadTagNotes, NOTE_FIELDS, runSearches, sortNotes, SortedNote } from './notes';
 import { buildAllRows, buildSearchRows, buildTagRows, newSearch, SavedSearch, MAX_SEARCHES } from './extra';
 import { SearchStore } from './searchStore';
 import { combineBody } from './combine';
@@ -15,6 +15,7 @@ import { setupTheme, THEME_SETTING } from './theme/feature';
 import { panelVars } from './theme/css';
 import { layoutState, panelLayoutKey, sidebarActions } from './sidebar';
 import { PLUGIN_ID as OWN_ID } from './load';
+import { HIERARCHY_KEY, HierarchyPlan, Parents, planIndent, planMoveTree, planOutdent, planSubpage, pruneParents, ReadHierarchy, storedHierarchy } from './hierarchy';
 
 export { PLUGIN_ID } from './load';
 export const PANEL_ID = 'notebookMultitool.panel';
@@ -31,6 +32,7 @@ export const SHOW_TAGS_SETTING = 'notebookMultitool.showTags';
 export const EXTRA_EXPANDED_SETTING = 'notebookMultitool.expandedExtra';
 export const SIDEBAR_SETTING = 'notebookMultitool.replaceSidebar';
 export const SIDEBAR_COMMAND = 'notebookMultitool.toggleSidebarMode';
+export const SUBPAGES_SETTING = 'notebookMultitool.subpages';
 /** Joplin's trash, a virtual notebook with a fixed id (getTrashFolderId). */
 export const TRASH_FOLDER_ID = 'de1e7ede1e7ede1e7ede1e7ede1e7ede';
 export const SEARCH_DIALOG_ID = 'notebookMultitoolSearchDialog';
@@ -124,6 +126,14 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			label: t.showNotesLabel,
 			description: t.showNotesDescription,
 		},
+		[SUBPAGES_SETTING]: {
+			value: true,
+			type: SettingItemType.Bool,
+			public: true,
+			section: SECTION,
+			label: t.subpagesLabel,
+			description: t.subpagesDescription,
+		},
 		[SHOW_TAGS_SETTING]: {
 			value: true,
 			type: SettingItemType.Bool,
@@ -152,11 +162,19 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	});
 
 	// ---- State -------------------------------------------------------------
-	/** A note moved to another notebook (0.3). */
-	interface NoteMove { kind: 'move'; note: string; from: string; to: string }
+	/**
+	 * A step on notes: moves to other notebooks (0.3), subpage changes stored at
+	 * notebooks and a note created as a subpage (0.4). Undo needs all of it.
+	 */
+	interface NoteStep {
+		kind: 'notes';
+		moves: { note: string; from: string; to: string }[];
+		hier: { folder: string; before: Parents; after: Parents }[];
+		created?: string;
+	}
 	/** Two notes combined into a new one; `trashed` = originals moved to the trash. */
 	interface Combined { kind: 'combine'; note: string; trashed: string[] }
-	type UndoEntry = Change[] | NoteMove | Combined;
+	type UndoEntry = Change[] | NoteStep | Combined;
 	const undoStack: UndoEntry[] = [];
 	const remember = (entry: UndoEntry) => {
 		undoStack.push(entry);
@@ -190,6 +208,11 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	const loadTags = async () => (await store.loadAll()).tags;
 
 	const load = () => loadFolders(joplin);
+	const subpagesOn = async () => (await joplin.settings.value(SUBPAGES_SETTING)) !== false;
+	const noteSort = async () => ({
+		field: String((await joplin.settings.globalValue('notes.sortOrder.field')) ?? 'user_updated_time'),
+		reverse: (await joplin.settings.globalValue('notes.sortOrder.reverse')) !== false,
+	});
 
 	const selectedId = async (): Promise<string> => {
 		try {
@@ -248,10 +271,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const selected = await selectedId();
 		const showNotes = (await joplin.settings.value(SHOW_NOTES_SETTING)) !== false;
 		let notes: Map<string, SortedNote[]> | undefined;
-		const sort = {
-			field: String((await joplin.settings.globalValue('notes.sortOrder.field')) ?? 'user_updated_time'),
-			reverse: (await joplin.settings.globalValue('notes.sortOrder.reverse')) !== false,
-		};
+		const sort = await noteSort();
 		if (showNotes) notes = await loadNotes(joplin, openFolders(loaded.folders), sort);
 		const selectedNote = await selectedNoteId();
 		const extra = await loadExtra(sort, showNotes);
@@ -276,13 +296,15 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		lastSelected = selected;
 		lastSignature = current.sig;
 		const metas = new Map([...loaded.metas].map(([id, r]) => [id, r.meta]));
-		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote, filter });
+		const subpages = await subpagesOn();
+		const noteParents = subpages ? new Map([...loaded.hierarchies].map(([id, h]) => [id, h.parents])) : undefined;
+		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote, filter, noteParents });
 		const { extra } = current;
 		const sections = { tags: extra.showTags && extraExpanded.has('section:tags'), searches: extraExpanded.has('section:searches'), all: extraExpanded.has('section:all') };
 		const allRows = sections.all ? buildAllRows(extra.allNotes, filter, current.selectedNote) : [];
 		const tagRows = sections.tags ? buildTagRows(extra.tags, extraExpanded, extra.tagNotes, filter, current.selectedNote) : [];
 		const searchRows = sections.searches ? buildSearchRows(extra.searches, extraExpanded, extra.searchNotes, filter, current.selectedNote) : [];
-		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, allRows, allMore: sections.all && extra.allMore, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, sidebarMode: !!(await joplin.settings.value(SIDEBAR_SETTING)), notice, t: texts, colors: COLORS, icons: ICONS };
+		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, allRows, allMore: sections.all && extra.allMore, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, subpages, sidebarMode: !!(await joplin.settings.value(SIDEBAR_SETTING)), notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -344,29 +366,11 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		}
 	};
 
-	const moveNote = async (id: string, parentId: string): Promise<string> => {
-		try {
-			await joplin.data.put(['notes', id], null, { parent_id: parentId });
-			return '';
-		} catch (error) {
-			return t.noticeError(error instanceof Error ? error.message : String(error));
-		}
-	};
-
 	const undo = async (): Promise<string> => {
 		const last = undoStack[undoStack.length - 1];
 		if (!last) return t.undoNothing;
 		if (!Array.isArray(last) && last.kind === 'combine') return undoCombine(last);
-		if (!Array.isArray(last)) {
-			const note = await noteParent(last.note);
-			if (!note || note.parent_id !== last.to) {
-				undoStack.pop();
-				return t.undoStale;
-			}
-			const failed = await moveNote(last.note, last.from);
-			if (!failed) undoStack.pop();
-			return failed;
-		}
+		if (!Array.isArray(last)) return undoNotes(last);
 		const data = await load();
 		if (!last.every(c => sameState(currentState(data, c.id), c.after))) {
 			undoStack.pop();
@@ -375,6 +379,182 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const failed = await apply(invert(last));
 		if (!failed) undoStack.pop();
 		return failed;
+	};
+
+	// ---- Subpages (0.4) ---------------------------------------------------------
+	const sameParents = (a: Parents, b: Parents) => JSON.stringify(storedHierarchy(a)) === JSON.stringify(storedHierarchy(b));
+
+	const writeHier = async (folder: string, from: Parents, to: Parents) => {
+		if (sameParents(from, to)) return;
+		const value = storedHierarchy(to);
+		if (value) await joplin.data.userDataSet(ModelType.Folder, folder, HIERARCHY_KEY, value);
+		else await joplin.data.userDataDelete(ModelType.Folder, folder, HIERARCHY_KEY);
+	};
+
+	interface HierContext { folder: FolderEntry; read: ReadHierarchy; live: SortedNote[]; known: Set<string> }
+	/** A notebook's hierarchy and its notes in the order of the note list; `known` includes the trash. */
+	const hierContext = async (data: Loaded, folderId: string): Promise<HierContext | null> => {
+		const folder = data.folders.find(f => f.id === folderId);
+		if (!folder) return null;
+		const all: SortedNote[] = [];
+		for (let page = 1; page <= 100; page++) {
+			// include_deleted (a string: Joplin compares with "1"): a note in the trash keeps its subpages for when it comes back.
+			const res = await joplin.data.get(['folders', folderId, 'notes'], { fields: NOTE_FIELDS, page, limit: 100, include_deleted: '1' });
+			all.push(...(res?.items ?? []));
+			if (!res?.has_more) break;
+		}
+		const sort = await noteSort();
+		const live = sortNotes(all.filter(n => n && !n.deleted_time), sort.field, sort.reverse);
+		return { folder, read: data.hierarchies.get(folderId) ?? { parents: {}, writable: true }, live, known: new Set(all.map(n => n.id)) };
+	};
+
+	/** Writes a plan for one notebook; the note `open` (its new parent) is opened in the tree. */
+	const commitHier = async (ctx: HierContext, plan: HierarchyPlan, created?: string): Promise<string> => {
+		if (!plan) return '';
+		if ('error' in plan) return t.noticeInvalid;
+		if (!ctx.read.writable) return t.noticeReadonly;
+		const after = pruneParents(plan.parents, ctx.known);
+		try {
+			await writeHier(ctx.folder.id, ctx.read.parents, after);
+		} catch (error) {
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+		remember({ kind: 'notes', moves: [], hier: [{ folder: ctx.folder.id, before: ctx.read.parents, after }], created });
+		return '';
+	};
+
+	const expand = async (...ids: string[]) => {
+		const before = expanded.size;
+		for (const id of ids) if (id) expanded.add(id);
+		if (expanded.size !== before) await saveExpanded();
+	};
+
+	/** Context of the notebook a note is in, if subpages are on. */
+	const noteContext = async (noteId: string): Promise<HierContext | null> => {
+		if (!(await subpagesOn())) return null;
+		const note = await noteParent(noteId);
+		return note ? hierContext(await load(), note.parent_id) : null;
+	};
+
+	const indentOrOutdent = async (id: string, plan: (parents: Parents, notes: SortedNote[], id: string) => HierarchyPlan): Promise<string> => {
+		const ctx = await noteContext(id);
+		if (!ctx) return '';
+		const p = plan(ctx.read.parents, ctx.live, id);
+		const notice = await commitHier(ctx, p);
+		if (!notice && p && 'parents' in p) await expand(p.parents[id]);
+		return notice;
+	};
+
+	/**
+	 * Moves a note with its subpages to another notebook, below `targetParent`
+	 * ('' = top level). Notes already moved are moved back if a step fails.
+	 */
+	const moveTree = async (noteId: string, from: string, to: string, targetParent: string, ask: boolean): Promise<string> => {
+		const data = await load();
+		const target = data.folders.find(f => f.id === to);
+		const note = await noteParent(noteId);
+		if (!target || !note || note.parent_id !== from) return t.noticeInvalid;
+		const source = data.folders.find(f => f.id === from);
+		if ((source?.share_id || '') !== (target.share_id || '')) return t.noticeShared;
+		const withSubpages = await subpagesOn();
+		const src = withSubpages ? await hierContext(data, from) : null;
+		const tgt = withSubpages ? await hierContext(data, to) : null;
+		const plan = src && tgt ? planMoveTree(src.read.parents, src.live.map(n => n.id), tgt.read.parents, noteId, targetParent) : { notes: [noteId], source: {}, target: {} };
+		if (src && tgt && (!src.read.writable || !tgt.read.writable)) return t.noticeReadonly;
+		if (ask && (await joplin.settings.value(CONFIRM_SETTING))) {
+			const question = plan.notes.length > 1 ? t.confirmMoveWithSubpages(note.title || t.untitled, target.title, String(plan.notes.length - 1)) : t.confirmMove(note.title || t.untitled, target.title);
+			if ((await joplin.views.dialogs.showMessageBox(question)) !== 0) return '';
+		}
+		const step: NoteStep = { kind: 'notes', moves: [], hier: [] };
+		const moving = new Set(plan.notes);
+		try {
+			for (const id of plan.notes) {
+				const current = id === noteId ? note : await noteParent(id);
+				if (!current || current.parent_id !== from) continue;
+				await joplin.data.put(['notes', id], null, { parent_id: to });
+				step.moves.push({ note: id, from, to });
+			}
+			if (src && tgt) {
+				const srcAfter = pruneParents(plan.source, new Set([...src.known].filter(id => !moving.has(id))));
+				const tgtAfter = pruneParents(plan.target, new Set([...tgt.known, ...moving]));
+				await writeHier(from, src.read.parents, srcAfter);
+				step.hier.push({ folder: from, before: src.read.parents, after: srcAfter });
+				await writeHier(to, tgt.read.parents, tgtAfter);
+				step.hier.push({ folder: to, before: tgt.read.parents, after: tgtAfter });
+			}
+		} catch (error) {
+			await revertNotes(step);
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+		remember(step);
+		await expand(to, targetParent);
+		return '';
+	};
+
+	/** Takes a step back, last part first; best effort. */
+	const revertNotes = async (step: NoteStep) => {
+		for (const h of [...step.hier].reverse()) {
+			try { await writeHier(h.folder, h.after, h.before); } catch { /* reported by the caller */ }
+		}
+		for (const m of [...step.moves].reverse()) {
+			try { await joplin.data.put(['notes', m.note], null, { parent_id: m.from }); } catch { /* reported by the caller */ }
+		}
+	};
+
+	const undoNotes = async (step: NoteStep): Promise<string> => {
+		const data = await load();
+		let fresh = true;
+		for (const m of step.moves) if ((await noteParent(m.note))?.parent_id !== m.to) fresh = false;
+		for (const h of step.hier) if (!sameParents(data.hierarchies.get(h.folder)?.parents ?? {}, h.after)) fresh = false;
+		if (step.created) {
+			let note: any = null;
+			try { note = await joplin.data.get(['notes', step.created], { fields: ['id', 'deleted_time'] }); } catch { /* gone */ }
+			if (!note || note.deleted_time) fresh = false;
+		}
+		if (!fresh) {
+			undoStack.pop();
+			return t.undoStale;
+		}
+		try {
+			for (const h of [...step.hier].reverse()) await writeHier(h.folder, h.after, h.before);
+			for (const m of [...step.moves].reverse()) await joplin.data.put(['notes', m.note], null, { parent_id: m.from });
+			if (step.created) await joplin.data.delete(['notes', step.created]);
+		} catch (error) {
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+		undoStack.pop();
+		return '';
+	};
+
+	/** "Insert as subpage": in the same notebook or, with its subpages, from another one. */
+	const makeSubpage = async (childId: string, parentId: string): Promise<string> => {
+		if (!(await subpagesOn())) return '';
+		const child = await noteParent(childId);
+		const parent = await noteParent(parentId);
+		if (!child || !parent || childId === parentId) return t.noticeInvalid;
+		if (child.parent_id !== parent.parent_id) return moveTree(childId, child.parent_id, parent.parent_id, parentId, true);
+		const ctx = await hierContext(await load(), child.parent_id);
+		if (!ctx) return t.noticeInvalid;
+		const notice = await commitHier(ctx, planSubpage(ctx.read.parents, ctx.live.map(n => n.id), childId, parentId));
+		if (!notice) await expand(parentId);
+		return notice;
+	};
+
+	const newSubpage = async (parentId: string): Promise<string> => {
+		const ctx = await noteContext(parentId);
+		if (!ctx) return '';
+		if (!ctx.read.writable) return t.noticeReadonly;
+		let created: { id: string };
+		try {
+			created = await joplin.data.post(['notes'], null, { parent_id: ctx.folder.id, title: '' });
+		} catch (error) {
+			return t.noticeError(error instanceof Error ? error.message : String(error));
+		}
+		ctx.known.add(created.id);
+		const notice = await commitHier(ctx, planSubpage(ctx.read.parents, [...ctx.live.map(n => n.id), created.id], created.id, parentId), created.id);
+		await expand(ctx.folder.id, parentId);
+		await joplin.commands.execute('openNote', created.id);
+		return notice;
 	};
 
 	// ---- Combining notes (0.3) ------------------------------------------------
@@ -549,24 +729,17 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			return notice;
 		},
 		moveNote: async msg => {
-			const data = await load();
-			const target = data.folders.find(f => f.id === String(msg.targetId ?? ''));
 			const id = String(msg.noteId ?? '');
 			const note = await noteParent(id);
-			if (!target || !note) return t.noticeInvalid;
-			if (note.parent_id === target.id) return '';
-			const from = data.folders.find(f => f.id === note.parent_id);
-			if ((from?.share_id || '') !== (target.share_id || '')) return t.noticeShared;
-			if (await joplin.settings.value(CONFIRM_SETTING)) {
-				if ((await joplin.views.dialogs.showMessageBox(t.confirmMove(note.title, target.title))) !== 0) return '';
-			}
-			const failed = await moveNote(id, target.id);
-			if (failed) return failed;
-			remember({ kind: 'move', note: id, from: note.parent_id, to: target.id });
-			expanded.add(target.id);
-			await saveExpanded();
-			return '';
+			const targetId = String(msg.targetId ?? '');
+			if (!note) return t.noticeInvalid;
+			if (note.parent_id === targetId) return '';
+			return moveTree(id, note.parent_id, targetId, '', true);
 		},
+		indent: async msg => indentOrOutdent(String(msg.id ?? ''), planIndent),
+		outdent: async msg => indentOrOutdent(String(msg.id ?? ''), planOutdent),
+		subpage: async msg => makeSubpage(String(msg.childId ?? ''), String(msg.parentId ?? '')),
+		newSubpage: async msg => newSubpage(String(msg.id ?? '')),
 		combineNotes: async msg => combine(String(msg.sourceId ?? ''), String(msg.targetId ?? '')),
 		favorite: async msg => {
 			const data = await load();
@@ -710,9 +883,15 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 				let n = 0;
 				for (const f of data.folders) {
 					const read = data.metas.get(f.id);
-					if (!read || (read.writable && !storedMeta(read.meta))) continue;
-					await joplin.data.userDataDelete(ModelType.Folder, f.id, META_KEY);
-					n++;
+					if (read && (!read.writable || storedMeta(read.meta))) {
+						await joplin.data.userDataDelete(ModelType.Folder, f.id, META_KEY);
+						n++;
+					}
+					const hier = data.hierarchies.get(f.id);
+					if (hier && (!hier.writable || storedHierarchy(hier.parents))) {
+						await joplin.data.userDataDelete(ModelType.Folder, f.id, HIERARCHY_KEY);
+						n++;
+					}
 				}
 				for (const id of (await store.loadAll()).storeIds) {
 					await store.remove(id);

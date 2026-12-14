@@ -330,7 +330,11 @@
 	/** A note: opens on click; dragged onto a notebook it moves, onto another note it combines. */
 	function noteItem(li, row) {
 		li.classList.add('nm-note');
-		li.appendChild(el('span', 'nm-twisty', ''));
+		// Subpages (0.4): a note with subpages opens and closes like a notebook.
+		const twisty = el('span', 'nm-twisty', row.hasChildren ? (row.expanded ? '▾' : '▸') : '');
+		twisty.setAttribute('aria-hidden', 'true');
+		twisty.addEventListener('click', (e) => { e.stopPropagation(); if (row.hasChildren) send({ type: 'toggle', id: row.id }); });
+		li.appendChild(twisty);
 		const icon = el('span', 'nm-icon nm-note-icon', row.todo ? (row.done ? '☑' : '☐') : '📄');
 		icon.setAttribute('aria-hidden', 'true');
 		li.appendChild(icon);
@@ -348,7 +352,7 @@
 				clearDropMarks();
 				li.dataset.where = 'combine';
 				li.classList.add('nm-drop-combine');
-				li.title = state.t.combineTitle;
+				li.title = state.subpages ? `${state.t.insertAsSubpage} / ${state.t.combineTitle}` : state.t.combineTitle;
 			}
 		});
 		li.addEventListener('dragleave', (e) => {
@@ -361,7 +365,16 @@
 			dragId = '';
 			dragKind = '';
 			clearDropMarks();
-			if (id && kind === 'note' && id !== row.id) send({ type: 'combineNotes', sourceId: id, targetId: row.id });
+			if (!id || kind !== 'note' || id === row.id) return;
+			// With subpages on, the user picks: subpage or combine (D-b63).
+			if (state.subpages) {
+				const t = state.t;
+				showMenu([
+					[t.insertAsSubpage, () => send({ type: 'subpage', childId: id, parentId: row.id })],
+					[t.combineMenu, () => send({ type: 'combineNotes', sourceId: id, targetId: row.id })],
+					[t.cancel, () => undefined],
+				], e.clientX, e.clientY);
+			} else send({ type: 'combineNotes', sourceId: id, targetId: row.id });
 		});
 		li.addEventListener('dragstart', (e) => {
 			dragId = row.id;
@@ -427,9 +440,11 @@
 		let handled = true;
 		if (row.kind === 'note') {
 			if (e.key === 'Enter' || e.key === ' ') send({ type: 'openNote', id: row.id });
+			else if (e.key === 'Tab' && list === 'rows' && state.subpages && !e.ctrlKey && !e.altKey) send({ type: e.shiftKey ? 'outdent' : 'indent', id: row.id });
 			else if (e.key === 'ArrowDown') go(index + 1);
 			else if (e.key === 'ArrowUp') go(index - 1);
-			else if (e.key === 'ArrowLeft') { const p = parentIndex(); if (p >= 0) go(p); }
+			else if (e.key === 'ArrowRight') { if (row.hasChildren && !row.expanded) send({ type: 'toggle', id: row.id }); else if (row.expanded) go(index + 1); }
+			else if (e.key === 'ArrowLeft') { if (row.expanded) send({ type: 'toggle', id: row.id }); else { const p = parentIndex(); if (p >= 0) go(p); } }
 			else if (e.key === 'Home') go(0);
 			else if (e.key === 'End') go(rows.length - 1);
 			else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { const box = target.getBoundingClientRect(); openExtraMenu(row, box.left + 20, box.bottom); }
@@ -555,10 +570,19 @@
 			entries.push([t.deleteSearch, () => send({ type: 'deleteSearch', id: row.id })]);
 		} else if (row.kind === 'tag' && row.id) {
 			entries.push([t.searchFromTag, () => send({ type: 'searchFromTag', id: row.id })]);
-		} else if (row.kind === 'note' && state.selectedNoteId && state.selectedNoteId !== row.id) {
+		} else if (row.kind === 'note') {
+			if (state.subpages) {
+				entries.push([t.newSubpage, () => send({ type: 'newSubpage', id: row.id })]);
+				if (row.parentNoteId) entries.push([t.outdent, () => send({ type: 'outdent', id: row.id })]);
+			}
 			// The open note is the target: it comes first, this one below it.
-			entries.push([t.combineWithOpen, () => send({ type: 'combineNotes', sourceId: row.id, targetId: state.selectedNoteId })]);
+			if (state.selectedNoteId && state.selectedNoteId !== row.id) entries.push([t.combineWithOpen, () => send({ type: 'combineNotes', sourceId: row.id, targetId: state.selectedNoteId })]);
 		}
+		showMenu(entries, x, y);
+	}
+
+	/** A small menu of [label, action] entries at x, y. */
+	function showMenu(entries, x, y) {
 		if (!entries.length) return;
 		closeMenu();
 		menu = el('div', 'nm-menu');

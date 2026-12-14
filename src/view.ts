@@ -1,5 +1,6 @@
 import { buildFolderTree, FolderNode } from './folderTree';
 import { Meta } from './meta';
+import { buildNoteTree, Parents } from './hierarchy';
 
 /** A notebook as the data API returns it. */
 export interface FolderEntry {
@@ -26,6 +27,8 @@ export interface ViewRow {
 	id: string;
 	/** Notes only: the notebook the note is in. */
 	parentId?: string;
+	/** Subpages only (0.4): the note it is below. */
+	parentNoteId?: string;
 	/** Notes only: to-do and done. */
 	todo?: boolean;
 	done?: boolean;
@@ -70,6 +73,8 @@ export interface ViewOptions {
 	selectedNoteId?: string;
 	/** Text typed into the panel filter; empty = the normal tree. */
 	filter?: string;
+	/** Subpages (0.4): per notebook, child note id -> parent note id. */
+	noteParents?: Map<string, Parents>;
 }
 
 /** Lower case without accents, for the filter. */
@@ -127,25 +132,55 @@ export function buildView(folders: FolderEntry[], metas: Map<string, Meta>, expa
 			}
 			if (meta.favorite) favorites.push({ id: node.id, title: node.title, path: path.join(' / '), color, icon: meta.icon });
 			walk(node.children, depth + 1, color, [...path, node.title], shown && isOpen, filterBelow);
-			if (shown && isOpen && showNotes) {
-				for (const note of notes.get(node.id) ?? []) {
-					if (filterBelow && !matches(note.title)) continue;
-					rows.push({
-						kind: 'note',
-						id: note.id,
-						parentId: node.id,
-						title: note.title,
-						depth: depth + 1,
-						hasChildren: false,
-						expanded: false,
-						color,
-						favorite: false,
-						selected: note.id === options.selectedNoteId,
-						todo: !!note.is_todo,
-						done: !!note.is_todo && !!note.todo_completed,
-					});
-				}
+			if (shown && isOpen && showNotes) noteRows(node.id, depth + 1, color, filterBelow);
+		}
+	};
+
+	/** The notes of an open notebook, subpages below their notes (0.4). */
+	const noteRows = (folderId: string, depth: number, color: string | undefined, filtering: boolean) => {
+		const tree = buildNoteTree(notes.get(folderId) ?? [], options.noteParents?.get(folderId) ?? {});
+		// Bottom up: a note is relevant to the filter if it or a subpage below it matches.
+		const relevantNote = new Set<string>();
+		for (let i = tree.length - 1; i >= 0; i--) {
+			const r = tree[i];
+			if (relevantNote.has(r.note.id) || matches(r.note.title)) {
+				relevantNote.add(r.note.id);
+				if (r.parentId) relevantNote.add(r.parentId);
 			}
+		}
+		// The parents of the open note are open, so it can be seen.
+		const parentOf = new Map(tree.map(r => [r.note.id, r.parentId]));
+		const selectedPath = new Set<string>();
+		for (let cursor = parentOf.get(options.selectedNoteId ?? '') ?? ''; cursor && !selectedPath.has(cursor); cursor = parentOf.get(cursor) ?? '') selectedPath.add(cursor);
+		/** Per note: its subpages are on screen / still filtered. */
+		const showsBelow = new Map<string, boolean>();
+		const filtersBelow = new Map<string, boolean>();
+		for (const r of tree) {
+			const note = r.note;
+			const above = r.parentId ? (showsBelow.get(r.parentId) as boolean) : true;
+			const filteringHere = r.parentId ? (filtersBelow.get(r.parentId) as boolean) : filtering;
+			const shown = above && (!filteringHere || relevantNote.has(note.id));
+			const isMatch = filteringHere && matches(note.title);
+			const isOpen = r.hasChildren && ((filteringHere && !isMatch) || expanded.has(note.id) || selectedPath.has(note.id));
+			showsBelow.set(note.id, shown && isOpen);
+			filtersBelow.set(note.id, filteringHere && !isMatch);
+			if (!shown) continue;
+			rows.push({
+				kind: 'note',
+				id: note.id,
+				parentId: folderId,
+				...(r.parentId ? { parentNoteId: r.parentId } : {}),
+				title: note.title,
+				depth: depth + r.level,
+				hasChildren: r.hasChildren,
+				expanded: isOpen,
+				color,
+				favorite: false,
+				selected: note.id === options.selectedNoteId,
+				todo: !!note.is_todo,
+				done: !!note.is_todo && !!note.todo_completed,
+				...(filtering ? { match: isMatch } : {}),
+			});
 		}
 	};
 	walk(tree, 0, undefined, [], true, query !== '');

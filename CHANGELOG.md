@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Subpages — notes below notes (can be turned off): Tab / Shift+Tab on a note in the panel, *Insert as subpage*
+  when a note is dropped on another note (or *Combine…*, as before), *New subpage* and *Move up one level* in the
+  menu of a note. Subpages open and close like notebooks; the filter shows the notes above a match, and the open
+  note's parents open by themselves. A note moved in the panel takes its subpages along (the question says how
+  many; undo brings all back). Loops are refused. A note in the trash lets its subpages move up; restored, it
+  gets them back. Every step can be undone; *Remove Notebook Multitool data* removes the hierarchy too.
+- The hierarchy is stored with the notebook (user data key `h`, `{v:1, p:{child: parent}}`), not with the note,
+  so changing it never changes a note and cannot cause conflict copies. Entries of notes that left the notebook
+  are ignored and dropped on the next write. Joplin's own note list stays flat.
+
 ## [0.3.2] - 2026-12-14
 
 ### Added

@@ -9,6 +9,10 @@
   sortieren nach Namen oder speichern eine eigene Reihenfolge nur auf einem Rechner.
 - **Favoriten, Farben und Symbole, synchronisiert:** Favoriten stehen oben mit ihrem Pfad; eine Farbe
   erben die Unternotizbücher; ein Emoji-Symbol kennzeichnet ein Notizbuch. Alles synchronisiert ebenfalls.
+- **Unterseiten — Notizen unter Notizen (neu in 0.4):** im Panel Tab auf einer Notiz drücken, oder eine
+  Notiz auf eine andere ziehen und *Als Unterseite einfügen* wählen. Unterseiten klappen auf und zu wie
+  Notizbücher und wandern mit ihrer Notiz. Die Gliederung liegt am Notizbuch, nicht in der Notiz, und
+  synchronisiert daher ohne Konfliktkopien.
 - **Notizen, Schlagwörter und virtuelle Notizbücher in einem Baum:** ein Notizbuch aufklappen zeigt seine
   Notizen, eine Notiz auf ein Notizbuch ziehen verschiebt sie, auf eine andere Notiz ziehen kombiniert
   beide, Schlagwörter erscheinen als Baum („projekt/alpha“ unter „projekt“), und Suchen lassen sich als
@@ -40,6 +44,13 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
 - **Favoriten, Farben und Symbole** per Rechtsklick; Unternotizbücher erben die Farbe
 - **Notizen im Baum** (abschaltbar): ein aufgeklapptes Notizbuch zeigt seine Notizen, sortiert wie Joplins
   Notizliste; Klick öffnet, Ziehen auf ein Notizbuch verschiebt (mit Nachfrage, rückgängig machbar)
+- **Unterseiten** (abschaltbar): **Tab** hängt eine Notiz unter die Notiz darüber, **Umschalt+Tab** holt sie
+  eine Ebene höher. Eine Notiz auf eine andere ziehen und *Als Unterseite einfügen* (oder *Kombinieren …*)
+  wählen. Rechtsklick auf eine Notiz: *Neue Unterseite*, *Eine Ebene höher*. Wird eine Notiz in ein anderes
+  Notizbuch gezogen, nimmt sie ihre Unterseiten mit (mit Nachfrage, rückgängig machbar). Joplins eigene
+  Notizliste bleibt flach; die Gliederung zeigt das Panel. Kommt eine Notiz in den Papierkorb, rücken ihre
+  Unterseiten eine Ebene hoch und kehren beim Wiederherstellen unter sie zurück. Wird eine Notiz in Joplin
+  selbst verschoben, steht sie im neuen Notizbuch oben; verloren geht nichts.
 - **Notizen kombinieren:** eine Notiz auf eine andere ziehen (oder Rechtsklick auf eine Notiz: *Mit der
   geöffneten Notiz kombinieren*). Eine neue Notiz im Notizbuch des Ziels bekommt beide Texte, jeweils unter
   dem Titel als Überschrift; Schlagwörter werden zusammengeführt, Anhänge bleiben verknüpft. Die Originale

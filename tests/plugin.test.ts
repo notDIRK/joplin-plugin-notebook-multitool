@@ -1,4 +1,4 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID, SIDEBAR_SETTING, SIDEBAR_COMMAND, TRASH_FOLDER_ID } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCH_DIALOG_ID, COMBINE_DIALOG_ID, SIDEBAR_SETTING, SIDEBAR_COMMAND, TRASH_FOLDER_ID, SUBPAGES_SETTING } from '../src/plugin';
 import { STORE_TAG_PREFIX, SEARCH_KEY } from '../src/searchStore';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
@@ -131,7 +131,8 @@ function fakeJoplin(opts: FakeOpts = {}) {
 			get: async (path: string[], query: any) => {
 				if (path.length === 3 && path[0] === 'folders' && path[2] === 'notes') {
 					noteGets.push(path[1]);
-					const items = [...notes.values()].filter(n => n.parent_id === path[1]).map(n => {
+					// Like Joplin 3.7.24 (measured, and in its code: include_deleted === "1"): trash only with the string '1'.
+					const items = [...notes.values()].filter(n => n.parent_id === path[1] && (!n.deleted_time || query?.include_deleted === '1')).map(n => {
 						const item: any = {};
 						for (const field of query?.fields ?? Object.keys(n)) item[field] = n[field];
 						return item;
@@ -269,6 +270,9 @@ function fakeJoplin(opts: FakeOpts = {}) {
 		tick: () => (tick as any)(),
 		externalChange: (id: string, change: any) => { Object.assign(folders.get(id), change); folders.get(id).updated_time = ++clock; },
 		externalMeta: (id: string, value: any) => store(id, 'm', value),
+		/** Subpages (0.4): what is stored at the notebook under key h. */
+		hier: (id: string) => { const ud = folders.get(id).user_data; return ud ? JSON.parse(ud)[PLUGIN_ID]?.h?.v : undefined; },
+		externalHier: (id: string, value: any) => store(id, 'h', value),
 	};
 }
 
@@ -1171,5 +1175,160 @@ describe('all notes (0.3.2)', () => {
 		await f.send({ type: 'toggleExtra', key: 'section:all' });
 		await f.send({ type: 'openNote', id: 'n7' });
 		expect(f.calls.find(c => c.name === 'execute:openNote')?.args).toEqual(['n7']);
+	});
+});
+
+describe('subpages (0.4)', () => {
+	// Order of the note list: by title (sort field title, not reversed).
+	const globals = { 'notes.sortOrder.field': 'title', 'notes.sortOrder.reverse': false };
+	const notes = [
+		{ id: 'n1', parent_id: 'w', title: 'A plan' },
+		{ id: 'n2', parent_id: 'w', title: 'B budget' },
+		{ id: 'n3', parent_id: 'w', title: 'C contacts' },
+		{ id: 'n4', parent_id: 'p', title: 'D dentist' },
+	];
+	const noteRows = (state: any) => state.rows.filter((r: any) => r.kind === 'note').map((r: any) => [r.id, r.depth]);
+	const begin = async (opts: FakeOpts = {}) => {
+		const f = await start({ notes, globals, confirm: false, ...opts });
+		await f.send({ type: 'toggle', id: 'w' });
+		return f;
+	};
+
+	test('the switch is public and on by default; the state tells the panel', async () => {
+		const f = await begin();
+		const registered = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
+		expect(registered[SUBPAGES_SETTING]).toMatchObject({ value: true, public: true, type: SettingItemType.Bool });
+		expect((await f.send({ type: 'ready' })).subpages).toBe(true);
+	});
+
+	test('Tab makes a note a subpage of the note above it; stored at the notebook; the parent opens', async () => {
+		const f = await begin();
+		const state = await f.send({ type: 'indent', id: 'n2' });
+		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1' } });
+		expect(noteRows(state)).toEqual([['n1', 1], ['n2', 2], ['n3', 1]]);
+		expect(f.writes.some(w => w.name === 'put' && w.args[0][0] === 'notes')).toBe(false);
+	});
+
+	test('Shift+Tab moves it back up; the last entry deletes the key', async () => {
+		const f = await begin();
+		await f.send({ type: 'indent', id: 'n2' });
+		const state = await f.send({ type: 'outdent', id: 'n2' });
+		expect(f.hier('w')).toBeUndefined();
+		expect(f.writes[f.writes.length - 1]).toEqual({ name: 'delete', args: ['w', 'h'] });
+		expect(noteRows(state)).toEqual([['n1', 1], ['n2', 1], ['n3', 1]]);
+	});
+
+	test('"insert as subpage" from a drop, in the same notebook; loops are refused', async () => {
+		const f = await begin();
+		await f.send({ type: 'subpage', childId: 'n3', parentId: 'n2' });
+		await f.send({ type: 'subpage', childId: 'n2', parentId: 'n1' });
+		expect(f.hier('w')).toEqual({ v: 1, p: { n3: 'n2', n2: 'n1' } });
+		const writes = f.writes.length;
+		const state = await f.send({ type: 'subpage', childId: 'n1', parentId: 'n3' });
+		expect(state.notice).toBe(state.t.noticeInvalid);
+		expect(f.writes.length).toBe(writes);
+	});
+
+	test('every step can be undone; a step changed meanwhile by a sync is not', async () => {
+		const f = await begin();
+		await f.send({ type: 'indent', id: 'n2' });
+		await f.send({ type: 'undo' });
+		expect(f.hier('w')).toBeUndefined();
+		await f.send({ type: 'indent', id: 'n2' });
+		f.externalHier('w', { v: 1, p: { n3: 'n1' } });
+		const stale = await f.send({ type: 'undo' });
+		expect(stale.notice).toBe(stale.t.undoStale);
+		expect(f.hier('w')).toEqual({ v: 1, p: { n3: 'n1' } });
+	});
+
+	test('a newer format at the notebook stays read-only', async () => {
+		const f = await begin();
+		f.externalHier('w', { v: 2, p: { n2: 'n1' } });
+		const state = await f.send({ type: 'indent', id: 'n3' });
+		expect(state.notice).toBe(state.t.noticeReadonly);
+		expect(f.hier('w')).toEqual({ v: 2, p: { n2: 'n1' } });
+	});
+
+	test('new subpage: a new note in the same notebook below the note, opened; undo puts it in the trash', async () => {
+		const f = await begin();
+		const state = await f.send({ type: 'newSubpage', id: 'n1' });
+		const created = [...f.notes.values()].find(n => n.id.startsWith('new'));
+		expect(created).toMatchObject({ parent_id: 'w' });
+		expect(f.hier('w')).toEqual({ v: 1, p: { [created.id]: 'n1' } });
+		expect(f.calls.some(c => c.name === 'execute:openNote' && c.args[0] === created.id)).toBe(true);
+		expect(state.rows.find((r: any) => r.id === created.id)?.depth).toBe(2);
+		await f.send({ type: 'undo' });
+		expect(f.notes.get(created.id).deleted_time).toBeGreaterThan(0);
+		expect(f.hier('w')).toBeUndefined();
+	});
+
+	test('a note moved in the panel takes its subpages along; the question says so; undo brings all back', async () => {
+		const f = await begin({ confirm: true, answers: [0] });
+		f.externalHier('w', { v: 1, p: { n2: 'n1', n3: 'n2' } });
+		f.externalHier('p', { v: 1, p: { x: 'y' } });
+		await f.send({ type: 'moveNote', noteId: 'n1', targetId: 'p' });
+		const question = f.calls.find(c => c.name === 'showMessageBox')?.args[0];
+		expect(question).toMatch(/A plan/);
+		expect(question).toMatch(/Private/);
+		expect(question).toMatch(/\b2\b/);
+		expect(['n1', 'n2', 'n3'].map(id => f.notes.get(id).parent_id)).toEqual(['p', 'p', 'p']);
+		expect(f.hier('w')).toBeUndefined();
+		expect(f.hier('p')).toEqual({ v: 1, p: { n2: 'n1', n3: 'n2' } });
+		await f.send({ type: 'undo' });
+		expect(['n1', 'n2', 'n3'].map(id => f.notes.get(id).parent_id)).toEqual(['w', 'w', 'w']);
+		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1', n3: 'n2' } });
+		// Undo restores exactly what was there, the stale entry included.
+		expect(f.hier('p')).toEqual({ v: 1, p: { x: 'y' } });
+	});
+
+	test('a subpage of a note in another notebook moves there with its own subpages', async () => {
+		const f = await begin();
+		f.externalHier('w', { v: 1, p: { n3: 'n2' } });
+		await f.send({ type: 'subpage', childId: 'n2', parentId: 'n4' });
+		expect(f.notes.get('n2').parent_id).toBe('p');
+		expect(f.notes.get('n3').parent_id).toBe('p');
+		expect(f.hier('p')).toEqual({ v: 1, p: { n3: 'n2', n2: 'n4' } });
+		expect(f.hier('w')).toBeUndefined();
+	});
+
+	test('a parent in the trash: subpages move up, and its entry is kept for when it comes back', async () => {
+		const f = await begin();
+		await f.send({ type: 'subpage', childId: 'n2', parentId: 'n1' });
+		f.notes.get('n1').deleted_time = 5;
+		const state = await f.send({ type: 'indent', id: 'n3' });
+		expect(noteRows(state)).toEqual([['n2', 1], ['n3', 2]]);
+		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1', n3: 'n2' } });
+	});
+
+	test('entries of notes moved away in Joplin itself are dropped on the next write', async () => {
+		const f = await begin();
+		await f.send({ type: 'subpage', childId: 'n2', parentId: 'n1' });
+		f.notes.get('n1').parent_id = 'a';
+		const state = await f.send({ type: 'indent', id: 'n3' });
+		expect(f.hier('w')).toEqual({ v: 1, p: { n3: 'n2' } });
+		expect(noteRows(state)).toEqual([['n2', 1], ['n3', 2]]);
+	});
+
+	test('switched off: notes are flat and the hierarchy is not changed', async () => {
+		const f = await begin({ values: { [SUBPAGES_SETTING]: false } });
+		f.externalHier('w', { v: 1, p: { n2: 'n1' } });
+		const state = await f.send({ type: 'indent', id: 'n3' });
+		expect(state.subpages).toBe(false);
+		expect(noteRows(state)).toEqual([['n1', 1], ['n2', 1], ['n3', 1]]);
+		expect(f.hier('w')).toEqual({ v: 1, p: { n2: 'n1' } });
+	});
+
+	test('"remove plugin data" removes the hierarchy too', async () => {
+		const f = await begin();
+		await f.send({ type: 'indent', id: 'n2' });
+		await f.commands['notebookMultitool.removeData'].execute();
+		expect(f.hier('w')).toBeUndefined();
+	});
+
+	test('without the user_data field the hierarchy is read through userDataGet', async () => {
+		const f = await begin({ noUserDataField: true });
+		f.externalHier('w', { v: 1, p: { n2: 'n1' } });
+		await f.send({ type: 'toggle', id: 'n1' });
+		expect(noteRows(await f.send({ type: 'ready' }))).toEqual([['n1', 1], ['n2', 2], ['n3', 1]]);
 	});
 });

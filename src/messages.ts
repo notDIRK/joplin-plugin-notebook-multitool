@@ -65,6 +65,13 @@ export interface Messages {
 	combineTrash: string;
 	combineButton: string;
 	combineWithOpen: string;
+	subpagesLabel: string;
+	subpagesDescription: string;
+	confirmMoveWithSubpages: (note: string, target: string, count: string) => string;
+	newSubpage: string;
+	outdent: string;
+	insertAsSubpage: string;
+	combineMenu: string;
 	noticeHtmlNote: string;
 	save: string;
 	cancel: string;
@@ -145,6 +152,13 @@ const en: Messages = {
 	combineTrash: 'Move both originals to the trash',
 	combineButton: 'Combine',
 	combineWithOpen: 'Combine with the open note…',
+	subpagesLabel: 'Subpages: notes below notes',
+	subpagesDescription: 'In the panel, a note can be put below another note (Tab, Shift+Tab, drag a note onto a note, or the menu of a note). Joplin\'s own note list stays flat. The hierarchy is stored with the notebook and syncs.',
+	confirmMoveWithSubpages: (note, target, count) => `Move "${note}" and its ${count} subpage(s) into "${target}"?`,
+	newSubpage: 'New subpage',
+	outdent: 'Move up one level',
+	insertAsSubpage: 'Insert as subpage',
+	combineMenu: 'Combine…',
 	noticeHtmlNote: 'HTML notes cannot be combined.',
 	save: 'Save',
 	cancel: 'Cancel',
@@ -158,7 +172,7 @@ const en: Messages = {
 	},
 	empty: 'No notebooks yet.',
 	treeLabel: 'Notebooks',
-	keyboardHelp: 'Arrow keys: move · Enter: open · Alt+Up/Down: reorder · Shift+F10: menu',
+	keyboardHelp: 'Arrow keys: move · Enter: open · Alt+Up/Down: reorder · Tab/Shift+Tab: subpage · Shift+F10: menu',
 };
 
 const de: Messages = {
@@ -228,6 +242,13 @@ const de: Messages = {
 	combineTrash: 'Beide Originale in den Papierkorb legen',
 	combineButton: 'Kombinieren',
 	combineWithOpen: 'Mit der geöffneten Notiz kombinieren …',
+	subpagesLabel: 'Unterseiten: Notizen unter Notizen',
+	subpagesDescription: 'Im Panel lässt sich eine Notiz unter eine andere hängen (Tab, Umschalt+Tab, Notiz auf Notiz ziehen oder das Menü einer Notiz). Joplins eigene Notizliste bleibt flach. Die Gliederung wird am Notizbuch gespeichert und synchronisiert.',
+	confirmMoveWithSubpages: (note, target, count) => `„${note}“ samt ${count} Unterseite(n) nach „${target}“ verschieben?`,
+	newSubpage: 'Neue Unterseite',
+	outdent: 'Eine Ebene höher',
+	insertAsSubpage: 'Als Unterseite einfügen',
+	combineMenu: 'Kombinieren …',
 	noticeHtmlNote: 'HTML-Notizen lassen sich nicht kombinieren.',
 	save: 'Speichern',
 	cancel: 'Abbrechen',
@@ -241,7 +262,7 @@ const de: Messages = {
 	},
 	empty: 'Noch keine Notizbücher.',
 	treeLabel: 'Notizbücher',
-	keyboardHelp: 'Pfeiltasten: bewegen · Enter: öffnen · Alt+Hoch/Runter: umsortieren · Umschalt+F10: Menü',
+	keyboardHelp: 'Pfeiltasten: bewegen · Enter: öffnen · Alt+Hoch/Runter: umsortieren · Tab/Umschalt+Tab: Unterseite · Umschalt+F10: Menü',
 };
 
 export function languageOf(locale: string | undefined): string {
