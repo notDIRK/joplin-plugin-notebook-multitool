@@ -127,3 +127,20 @@ input[type="checkbox"] { accent-color: var(--nd-cyan); }
 }
 `;
 }
+
+/**
+ * Colours for the tree panel (0.3). The panel is a webview that gets Joplin's
+ * --joplin-* variables; these values replace them there, so the panel matches
+ * the notDIRK style.
+ */
+export function panelVars(variant: Variant): Record<string, string> {
+	const p = PALETTES[variant];
+	return {
+		'--joplin-background-color': p.bg,
+		'--joplin-color': p.fg,
+		'--joplin-divider-color': p.divider,
+		'--joplin-selected-color': p.select,
+		'--joplin-background-color-hover3': p.codeBg,
+		'--joplin-warning-background-color': p.selectAlt,
+	};
+}

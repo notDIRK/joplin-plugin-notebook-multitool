@@ -5,10 +5,12 @@ import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
 import { ancestorIds, buildView, FolderEntry, signature } from './view';
-import { loadNotes, SortedNote } from './notes';
+import { loadNotes, loadTagNotes, loadTags, runSearches, SortedNote } from './notes';
+import { buildSearchRows, buildTagRows, newSearch, parseSearches, SavedSearch, MAX_SEARCHES } from './extra';
 import { DropPosition } from './folderTree';
 import { Deps as TimestampDeps, setupTimestamp } from './timestamp/feature';
-import { setupTheme } from './theme/feature';
+import { setupTheme, THEME_SETTING } from './theme/feature';
+import { panelVars } from './theme/css';
 
 export { PLUGIN_ID } from './load';
 export const PANEL_ID = 'notebookMultitool.panel';
@@ -21,6 +23,13 @@ export const EXPANDED_SETTING = 'notebookMultitool.expanded';
 export const TREE_SETTING = 'notebookMultitool.feature.tree';
 export const TIMESTAMP_SETTING = 'notebookMultitool.feature.timestamp';
 export const SHOW_NOTES_SETTING = 'notebookMultitool.showNotes';
+export const SHOW_TAGS_SETTING = 'notebookMultitool.showTags';
+export const SEARCHES_SETTING = 'notebookMultitool.searches';
+export const EXTRA_EXPANDED_SETTING = 'notebookMultitool.expandedExtra';
+const SEARCH_DIALOG = 'notebookMultitoolSearchDialog';
+
+const escapeHtml = (text: string) =>
+	text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** How often the panel checks for changes made elsewhere (sync, Joplin's sidebar). */
 export const POLL_MS = 2000;
@@ -99,6 +108,30 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			label: t.showNotesLabel,
 			description: t.showNotesDescription,
 		},
+		[SHOW_TAGS_SETTING]: {
+			value: true,
+			type: SettingItemType.Bool,
+			public: true,
+			section: SECTION,
+			label: t.showTagsLabel,
+			description: t.showTagsDescription,
+		},
+		// Virtual notebooks, edited in the panel. Per device for now (plugin settings do not sync).
+		[SEARCHES_SETTING]: {
+			value: '[]',
+			type: SettingItemType.String,
+			public: false,
+			section: SECTION,
+			label: 'Virtual notebooks',
+		},
+		// Open sections, tags and virtual notebooks of the panel; per device like the tree.
+		[EXTRA_EXPANDED_SETTING]: {
+			value: '["section:tags","section:searches"]',
+			type: SettingItemType.String,
+			public: false,
+			section: SECTION,
+			label: 'Expanded panel sections',
+		},
 		// Which notebooks are open in the tree. Per device on purpose: it is a view
 		// state, and syncing it would make devices fight over it.
 		[EXPANDED_SETTING]: {
@@ -131,6 +164,16 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		// A broken value starts with everything collapsed.
 	}
 	const saveExpanded = () => joplin.settings.setValue(EXPANDED_SETTING, JSON.stringify([...expanded]));
+	let extraExpanded = new Set<string>(['section:tags', 'section:searches']);
+	try {
+		const parsed = JSON.parse(String((await joplin.settings.value(EXTRA_EXPANDED_SETTING)) ?? '["section:tags","section:searches"]'));
+		if (Array.isArray(parsed)) extraExpanded = new Set(parsed.filter(x => typeof x === 'string'));
+	} catch {
+		// Broken value: defaults.
+	}
+	const saveExtraExpanded = () => joplin.settings.setValue(EXTRA_EXPANDED_SETTING, JSON.stringify([...extraExpanded]));
+	const loadSearches = async () => parseSearches(await joplin.settings.value(SEARCHES_SETTING));
+	const saveSearches = (list: SavedSearch[]) => joplin.settings.setValue(SEARCHES_SETTING, JSON.stringify(list.slice(0, MAX_SEARCHES)));
 
 	const load = () => loadFolders(joplin);
 
@@ -154,7 +197,33 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	const openFolders = (folders: FolderEntry[]): string[] =>
 		folders.filter(f => expanded.has(f.id) && ancestorIds(folders, f.id).every(id => expanded.has(id))).map(f => f.id);
 
-	interface Snapshot { loaded: Loaded; notes: Map<string, SortedNote[]> | undefined; selected: string; selectedNote: string; sig: string }
+	interface Extra { tags: { id: string; title: string }[]; tagNotes: Map<string, SortedNote[]>; searches: SavedSearch[]; searchNotes: Map<string, SortedNote[]>; showTags: boolean }
+	interface Snapshot { loaded: Loaded; notes: Map<string, SortedNote[]> | undefined; selected: string; selectedNote: string; sig: string; extra: Extra; vars: Record<string, string> | null }
+
+	/** The notDIRK colours for the panel, if the style is on. */
+	const styleVars = async (): Promise<Record<string, string> | null> => {
+		if (!(await joplin.settings.value(THEME_SETTING))) return null;
+		try {
+			return panelVars((await joplin.shouldUseDarkColors()) ? 'dark' : 'light');
+		} catch {
+			return null;
+		}
+	};
+
+	/** Tags and virtual notebooks; only what is open is loaded. */
+	const loadExtra = async (sort: { field: string; reverse: boolean }, showNotes: boolean): Promise<Extra> => {
+		const showTags = (await joplin.settings.value(SHOW_TAGS_SETTING)) !== false;
+		const tags = showTags && extraExpanded.has('section:tags') ? await loadTags(joplin) : [];
+		const openTagIds = tags.filter(tag => {
+			const parts = tag.title.split('/').map(p => p.trim().toLocaleLowerCase()).filter(Boolean);
+			return parts.every((_, i) => extraExpanded.has(`tag:${parts.slice(0, i + 1).join('/')}`));
+		}).map(tag => tag.id);
+		const tagNotes = showNotes ? await loadTagNotes(joplin, openTagIds, sort) : new Map();
+		const searches = await loadSearches();
+		const openSearches = extraExpanded.has('section:searches') ? searches.filter(x => extraExpanded.has(`search:${x.id}`)) : [];
+		const searchNotes = await runSearches(joplin, openSearches);
+		return { tags, tagNotes, searches, searchNotes, showTags };
+	};
 
 	/** Everything the panel shows, and a signature that changes when any of it does. */
 	const snapshot = async (data?: Loaded): Promise<Snapshot> => {
@@ -162,17 +231,18 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const selected = await selectedId();
 		const showNotes = (await joplin.settings.value(SHOW_NOTES_SETTING)) !== false;
 		let notes: Map<string, SortedNote[]> | undefined;
-		let selectedNote = '';
-		if (showNotes) {
-			const sort = {
-				field: String((await joplin.settings.globalValue('notes.sortOrder.field')) ?? 'user_updated_time'),
-				reverse: (await joplin.settings.globalValue('notes.sortOrder.reverse')) !== false,
-			};
-			notes = await loadNotes(joplin, openFolders(loaded.folders), sort);
-			selectedNote = await selectedNoteId();
-		}
-		const noteSig = notes ? JSON.stringify([...notes].map(([id, list]) => [id, list.map(n => [n.id, n.title, n.is_todo, n.todo_completed])])) : '-';
-		return { loaded, notes, selected, selectedNote, sig: `${signature(loaded.folders, selected)}\n${selectedNote}\n${noteSig}` };
+		const sort = {
+			field: String((await joplin.settings.globalValue('notes.sortOrder.field')) ?? 'user_updated_time'),
+			reverse: (await joplin.settings.globalValue('notes.sortOrder.reverse')) !== false,
+		};
+		if (showNotes) notes = await loadNotes(joplin, openFolders(loaded.folders), sort);
+		const selectedNote = await selectedNoteId();
+		const extra = await loadExtra(sort, showNotes);
+		const noteList = (map: Map<string, SortedNote[]> | undefined) =>
+			map ? [...map].map(([id, list]) => [id, list.map(n => [n.id, n.title, n.is_todo, n.todo_completed])]) : '-';
+		const extraSig = JSON.stringify([extra.tags, noteList(extra.tagNotes), extra.searches, noteList(extra.searchNotes), [...extraExpanded]]);
+		const vars = await styleVars();
+		return { loaded, notes, selected, selectedNote, extra, vars, sig: `${signature(loaded.folders, selected)}\n${selectedNote}\n${JSON.stringify(noteList(notes))}\n${extraSig}\n${JSON.stringify(vars)}` };
 	};
 
 	const state = async (notice = '', snap?: Snapshot) => {
@@ -190,7 +260,11 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		lastSignature = current.sig;
 		const metas = new Map([...loaded.metas].map(([id, r]) => [id, r.meta]));
 		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote, filter });
-		return { ...view, filter, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
+		const { extra } = current;
+		const sections = { tags: extra.showTags && extraExpanded.has('section:tags'), searches: extraExpanded.has('section:searches') };
+		const tagRows = sections.tags ? buildTagRows(extra.tags, extraExpanded, extra.tagNotes, filter, current.selectedNote) : [];
+		const searchRows = sections.searches ? buildSearchRows(extra.searches, extraExpanded, extra.searchNotes, filter, current.selectedNote) : [];
+		return { ...view, panelVars: current.vars, tagRows, searchRows, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -300,6 +374,36 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			await joplin.commands.execute('openFolder', String(msg.id ?? ''));
 			return '';
 		},
+		toggleExtra: async msg => {
+			const key = String(msg.key ?? '').slice(0, 300);
+			if (!key) return '';
+			if (extraExpanded.has(key)) extraExpanded.delete(key);
+			else extraExpanded.add(key);
+			await saveExtraExpanded();
+			return '';
+		},
+		openTag: async msg => {
+			await joplin.commands.execute('openTag', String(msg.id ?? ''));
+			return '';
+		},
+		addSearch: async () => editSearch(null, '', ''),
+		editSearch: async msg => {
+			const found = (await loadSearches()).find(x => x.id === String(msg.id ?? ''));
+			return found ? editSearch(found.id, found.name, found.query) : t.noticeInvalid;
+		},
+		searchFromTag: async msg => {
+			const tag = (await loadTags(joplin)).find(x => x.id === String(msg.id ?? ''));
+			if (!tag) return t.noticeInvalid;
+			return editSearch(null, tag.title, `tag:"${tag.title.replace(/"/g, '')}"`);
+		},
+		deleteSearch: async msg => {
+			const list = await loadSearches();
+			const found = list.find(x => x.id === String(msg.id ?? ''));
+			if (!found) return t.noticeInvalid;
+			if ((await joplin.views.dialogs.showMessageBox(t.deleteSearchConfirm(found.name))) !== 0) return '';
+			await saveSearches(list.filter(x => x !== found));
+			return '';
+		},
 		filter: async msg => {
 			filter = typeof msg.text === 'string' ? msg.text.slice(0, 200) : '';
 			return '';
@@ -368,6 +472,36 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const run = queue.then(fn, fn);
 		queue = run.catch(() => undefined);
 		return run;
+	};
+
+	// ---- Virtual notebook dialog -----------------------------------------------
+	let dialog: string | null = null;
+	/** Opens the dialog; id null = a new virtual notebook. Returns a notice. */
+	const editSearch = async (id: string | null, name: string, query: string): Promise<string> => {
+		if (!dialog) {
+			dialog = await joplin.views.dialogs.create(SEARCH_DIALOG);
+			await joplin.views.dialogs.setButtons(dialog, [{ id: 'ok', title: t.save }, { id: 'cancel', title: t.cancel }]);
+		}
+		await joplin.views.dialogs.setHtml(dialog, `
+			<form name="search" class="nm-search-form" style="min-width:420px;font-family:sans-serif">
+				<h3 style="margin-top:0">${escapeHtml(id ? t.editSearch : t.addSearch)}</h3>
+				<p><label>${escapeHtml(t.searchName)}<br><input name="name" style="width:100%" maxlength="100" value="${escapeHtml(name)}"></label></p>
+				<p><label>${escapeHtml(t.searchQuery)}<br><input name="query" style="width:100%" maxlength="1000" value="${escapeHtml(query)}"></label></p>
+				<p style="opacity:.75;font-size:.9em">${escapeHtml(t.searchHelp)}</p>
+			</form>`);
+		const result: any = await joplin.views.dialogs.open(dialog);
+		if (result?.id !== 'ok') return '';
+		const form = result.formData?.search ?? {};
+		const list = await loadSearches();
+		const entry = newSearch(form.name, form.query, id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+		if (!entry) return '';
+		if (!id && list.length >= MAX_SEARCHES) return t.noticeTooMany;
+		await saveSearches(id ? list.map(x => (x.id === id ? entry : x)) : [...list, entry]);
+		if (!extraExpanded.has('section:searches')) {
+			extraExpanded.add('section:searches');
+			await saveExtraExpanded();
+		}
+		return '';
 	};
 
 	const panel = await joplin.views.panels.create(PANEL_ID);

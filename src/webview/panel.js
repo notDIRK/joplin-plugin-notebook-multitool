@@ -30,7 +30,9 @@
 		}
 	};
 
-	const rowsById = () => new Map((state ? state.rows : []).map((r, i) => [r.id, { row: r, index: i }]));
+	/** Rows are found by list and key: the same note can be in several lists. */
+	const keyOf = (row) => row.key || row.id;
+	const fkOf = (list, row) => `${list}|${keyOf(row)}`;
 
 	// ---- Drawing -----------------------------------------------------------
 	// Header and filter are built once, so typing in the filter keeps focus and
@@ -54,12 +56,26 @@
 	});
 	filterInput.addEventListener('keydown', (e) => {
 		if (e.key === 'Escape' && filterInput.value) { filterInput.value = ''; send({ type: 'filter', text: '' }); e.preventDefault(); }
-		else if (e.key === 'ArrowDown') { const first = root.querySelector('.nm-row'); if (first) focusRow(first.dataset.id); e.preventDefault(); }
+		else if (e.key === 'ArrowDown') { const first = root.querySelector('.nm-row'); if (first) focusRow(first.dataset.fk); e.preventDefault(); }
 	});
 	const body = el('div', 'nm-body');
 	root.appendChild(header);
 	root.appendChild(filterInput);
 	root.appendChild(body);
+
+	/** notDIRK colours: set on the document so the context menu gets them too. */
+	let appliedVars = [];
+	function applyVars(vars) {
+		const style = document.documentElement.style;
+		for (const name of appliedVars) style.removeProperty(name);
+		appliedVars = [];
+		if (!vars) return;
+		for (const [name, value] of Object.entries(vars)) {
+			if (!/^--joplin-[a-z0-9-]+$/.test(name)) continue;
+			style.setProperty(name, String(value));
+			appliedVars.push(name);
+		}
+	}
 
 	function render(next) {
 		pending = null;
@@ -67,6 +83,7 @@
 		const hadFocus = !!(active && active.classList && active.classList.contains('nm-row') && root.contains(active));
 		state = next;
 		const t = state.t;
+		applyVars(state.panelVars);
 		titleNode.textContent = t.panelTitle;
 		undoButton.title = t.undo;
 		undoButton.setAttribute('aria-label', t.undo);
@@ -111,10 +128,17 @@
 		tree.setAttribute('role', 'tree');
 		tree.setAttribute('aria-label', t.treeLabel);
 		if (!state.rows.length) body.appendChild(el('div', 'nm-empty', state.filter ? t.noMatch : t.empty));
-		const ids = new Set(state.rows.map(r => r.id));
-		if (!ids.has(focusedId)) focusedId = (state.rows.find(r => r.selected) || state.rows[0] || {}).id || '';
-		state.rows.forEach((row, index) => tree.appendChild(treeItem(row, index)));
+		tree.dataset.list = 'rows';
+		const all = new Set();
+		for (const list of ['rows', 'tagRows', 'searchRows']) for (const r of state[list] || []) all.add(fkOf(list, r));
+		if (!all.has(focusedId)) {
+			const first = state.rows.find(r => r.selected) || state.rows[0];
+			focusedId = first ? fkOf('rows', first) : '';
+		}
+		state.rows.forEach((row, index) => tree.appendChild(treeItem(row, index, 'rows')));
 		body.appendChild(tree);
+		body.appendChild(extraSection('searches', 'searchRows', t.virtualNotebooks, t.noSearches));
+		if (state.showTags) body.appendChild(extraSection('tags', 'tagRows', t.tags, t.noTags));
 		body.appendChild(el('div', 'nm-help', t.keyboardHelp));
 
 		if (hadFocus) focusRow(focusedId);
@@ -136,21 +160,81 @@
 		return span;
 	}
 
-	function treeItem(row, index) {
+	/** A collapsible section below the notebooks: tags or virtual notebooks. */
+	function extraSection(name, list, label, emptyText) {
+		const t = state.t;
+		const section = el('div', 'nm-extra');
+		const head = el('div', 'nm-extra-head');
+		const toggle = el('button', 'nm-extra-toggle');
+		toggle.type = 'button';
+		const open = !!state.sections[name];
+		toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+		toggle.appendChild(el('span', 'nm-twisty', open ? '▾' : '▸'));
+		toggle.appendChild(el('span', 'nm-section-label', label));
+		toggle.addEventListener('click', () => send({ type: 'toggleExtra', key: `section:${name}` }));
+		head.appendChild(toggle);
+		if (name === 'searches') {
+			const add = el('button', 'nm-add', '+');
+			add.type = 'button';
+			add.title = t.addSearch;
+			add.setAttribute('aria-label', t.addSearch);
+			add.addEventListener('click', () => send({ type: 'addSearch' }));
+			head.appendChild(add);
+		}
+		section.appendChild(head);
+		if (!open) return section;
+		const rows = state[list] || [];
+		if (!rows.length) section.appendChild(el('div', 'nm-empty', state.filter ? t.noMatch : emptyText));
+		const ul = el('ul', 'nm-tree');
+		ul.setAttribute('role', 'tree');
+		ul.setAttribute('aria-label', label);
+		ul.dataset.list = list;
+		rows.forEach((row, index) => ul.appendChild(treeItem(row, index, list)));
+		section.appendChild(ul);
+		return section;
+	}
+
+	/** Tag, group of tags or virtual notebook. */
+	function extraItem(li, row, list) {
+		const twisty = el('span', 'nm-twisty', row.hasChildren ? (row.expanded ? '▾' : '▸') : '');
+		twisty.setAttribute('aria-hidden', 'true');
+		twisty.addEventListener('click', (e) => { e.stopPropagation(); if (row.hasChildren) send({ type: 'toggleExtra', key: row.key }); });
+		li.appendChild(twisty);
+		const icon = el('span', 'nm-icon nm-extra-icon', row.kind === 'search' ? '🔍' : '#');
+		icon.setAttribute('aria-hidden', 'true');
+		li.appendChild(icon);
+		li.appendChild(el('span', 'nm-label', row.title));
+		if (row.kind === 'search') li.title = row.query || '';
+		li.draggable = false;
+		li.addEventListener('click', () => { focusedId = li.dataset.fk; activate(row); });
+		li.addEventListener('focus', () => { focusedId = li.dataset.fk; });
+		li.addEventListener('contextmenu', (e) => { e.preventDefault(); focusedId = li.dataset.fk; openExtraMenu(row, e.clientX, e.clientY); });
+		return li;
+	}
+
+	/** Click or Enter on a tag or virtual notebook. */
+	function activate(row) {
+		if (row.kind === 'tag' && row.id) send({ type: 'openTag', id: row.id });
+		else if (row.hasChildren) send({ type: 'toggleExtra', key: row.key });
+	}
+
+	function treeItem(row, index, list) {
 		const li = el('li', 'nm-row');
 		li.setAttribute('role', 'treeitem');
 		li.setAttribute('aria-level', String(row.depth + 1));
 		li.setAttribute('aria-selected', row.selected ? 'true' : 'false');
 		if (row.hasChildren) li.setAttribute('aria-expanded', row.expanded ? 'true' : 'false');
 		li.dataset.id = row.id;
+		li.dataset.fk = fkOf(list, row);
 		li.dataset.index = String(index);
-		li.tabIndex = row.id === focusedId ? 0 : -1;
+		li.tabIndex = li.dataset.fk === focusedId ? 0 : -1;
 		li.draggable = true;
 		li.style.paddingLeft = `${4 + row.depth * 14}px`;
 		if (row.selected) li.classList.add('nm-selected');
 		if (row.match) li.classList.add('nm-match');
 		if (row.color && state.colors[row.color]) li.style.setProperty('--nm-color', state.colors[row.color]);
 		if (row.kind === 'note') return noteItem(li, row);
+		if (row.kind === 'tag' || row.kind === 'search') return extraItem(li, row, list);
 
 		const twisty = el('span', 'nm-twisty', row.hasChildren ? (row.expanded ? '▾' : '▸') : '');
 		twisty.setAttribute('aria-hidden', 'true');
@@ -164,9 +248,9 @@
 			li.appendChild(star);
 		}
 
-		li.addEventListener('click', () => { focusedId = row.id; send({ type: 'open', id: row.id }); });
-		li.addEventListener('focus', () => { focusedId = row.id; });
-		li.addEventListener('contextmenu', (e) => { e.preventDefault(); focusedId = row.id; openMenu(row.id, e.clientX, e.clientY); });
+		li.addEventListener('click', () => { focusedId = li.dataset.fk; send({ type: 'open', id: row.id }); });
+		li.addEventListener('focus', () => { focusedId = li.dataset.fk; });
+		li.addEventListener('contextmenu', (e) => { e.preventDefault(); focusedId = li.dataset.fk; openMenu(row.id, e.clientX, e.clientY); });
 
 		li.addEventListener('dragstart', (e) => {
 			dragId = row.id;
@@ -218,8 +302,8 @@
 		const label = el('span', 'nm-label', row.title || state.t.untitled);
 		if (row.done) label.classList.add('nm-done');
 		li.appendChild(label);
-		li.addEventListener('click', () => { focusedId = row.id; send({ type: 'openNote', id: row.id }); });
-		li.addEventListener('focus', () => { focusedId = row.id; });
+		li.addEventListener('click', () => { focusedId = li.dataset.fk; send({ type: 'openNote', id: row.id }); });
+		li.addEventListener('focus', () => { focusedId = li.dataset.fk; });
 		li.addEventListener('contextmenu', (e) => e.preventDefault());
 		li.addEventListener('dragstart', (e) => {
 			dragId = row.id;
@@ -251,13 +335,13 @@
 		}
 	}
 
-	function focusRow(id) {
-		const node = id && root.querySelector(`.nm-row[data-id="${CSS.escape(id)}"]`);
+	function focusRow(fk) {
+		const node = fk && root.querySelector(`.nm-row[data-fk="${CSS.escape(fk)}"]`);
 		if (!node) return;
 		for (const other of root.querySelectorAll('.nm-row')) other.tabIndex = -1;
 		node.tabIndex = 0;
 		node.focus();
-		focusedId = id;
+		focusedId = fk;
 	}
 
 	// ---- Keyboard ------------------------------------------------------------
@@ -265,11 +349,13 @@
 		if (menu || !state) return;
 		const target = e.target.closest && e.target.closest('.nm-row');
 		if (!target) return;
-		const map = rowsById();
-		const current = map.get(target.dataset.id);
-		if (!current) return;
-		const { row, index } = current;
-		const rows = state.rows;
+		const listNode = target.closest('[data-list]');
+		const list = listNode ? listNode.dataset.list : 'rows';
+		const rows = state[list] || [];
+		const index = rows.findIndex(r => fkOf(list, r) === target.dataset.fk);
+		if (index < 0) return;
+		const row = rows[index];
+		const go = (i) => { if (rows[i]) focusRow(fkOf(list, rows[i])); };
 		const parentIndex = () => { for (let i = index - 1; i >= 0; i--) if (rows[i].depth < row.depth) return i; return -1; };
 		const sibling = (step) => {
 			for (let i = index + step; i >= 0 && i < rows.length; i += step) {
@@ -281,11 +367,24 @@
 		let handled = true;
 		if (row.kind === 'note') {
 			if (e.key === 'Enter' || e.key === ' ') send({ type: 'openNote', id: row.id });
-			else if (e.key === 'ArrowDown' && rows[index + 1]) focusRow(rows[index + 1].id);
-			else if (e.key === 'ArrowUp' && rows[index - 1]) focusRow(rows[index - 1].id);
-			else if (e.key === 'ArrowLeft') { const p = parentIndex(); if (p >= 0) focusRow(rows[p].id); }
-			else if (e.key === 'Home') focusRow(rows[0].id);
-			else if (e.key === 'End') focusRow(rows[rows.length - 1].id);
+			else if (e.key === 'ArrowDown') go(index + 1);
+			else if (e.key === 'ArrowUp') go(index - 1);
+			else if (e.key === 'ArrowLeft') { const p = parentIndex(); if (p >= 0) go(p); }
+			else if (e.key === 'Home') go(0);
+			else if (e.key === 'End') go(rows.length - 1);
+			else handled = false;
+			if (handled) e.preventDefault();
+			return;
+		}
+		if (row.kind === 'tag' || row.kind === 'search') {
+			if (e.key === 'Enter' || e.key === ' ') activate(row);
+			else if (e.key === 'ArrowDown') go(index + 1);
+			else if (e.key === 'ArrowUp') go(index - 1);
+			else if (e.key === 'ArrowRight') { if (row.hasChildren && !row.expanded) send({ type: 'toggleExtra', key: row.key }); else if (row.expanded) go(index + 1); }
+			else if (e.key === 'ArrowLeft') { if (row.expanded) send({ type: 'toggleExtra', key: row.key }); else { const p = parentIndex(); if (p >= 0) go(p); } }
+			else if (e.key === 'Home') go(0);
+			else if (e.key === 'End') go(rows.length - 1);
+			else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { const box = target.getBoundingClientRect(); openExtraMenu(row, box.left + 20, box.bottom); }
 			else handled = false;
 			if (handled) e.preventDefault();
 			return;
@@ -297,19 +396,19 @@
 			const next = sibling(1);
 			if (next) send({ type: 'drop', dragId: row.id, targetId: next.id, where: 'after' });
 		} else if (e.key === 'ArrowDown') {
-			if (rows[index + 1]) focusRow(rows[index + 1].id);
+			go(index + 1);
 		} else if (e.key === 'ArrowUp') {
-			if (rows[index - 1]) focusRow(rows[index - 1].id);
+			go(index - 1);
 		} else if (e.key === 'Home') {
-			focusRow(rows[0].id);
+			go(0);
 		} else if (e.key === 'End') {
-			focusRow(rows[rows.length - 1].id);
+			go(rows.length - 1);
 		} else if (e.key === 'ArrowRight') {
 			if (row.hasChildren && !row.expanded) send({ type: 'toggle', id: row.id });
-			else if (row.expanded && rows[index + 1]) focusRow(rows[index + 1].id);
+			else if (row.expanded) go(index + 1);
 		} else if (e.key === 'ArrowLeft') {
 			if (row.expanded) send({ type: 'toggle', id: row.id });
-			else { const p = parentIndex(); if (p >= 0) focusRow(rows[p].id); }
+			else { const p = parentIndex(); if (p >= 0) go(p); }
 		} else if (e.key === 'Enter' || e.key === ' ') {
 			send({ type: 'open', id: row.id });
 		} else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
@@ -383,6 +482,42 @@
 			} else if (e.key === 'Tab') {
 				e.preventDefault();
 			}
+		});
+	}
+
+	/** Context menu of a tag or virtual notebook. */
+	function openExtraMenu(row, x, y) {
+		const t = state.t;
+		const entries = [];
+		if (row.kind === 'search') {
+			entries.push([t.editSearch, () => send({ type: 'editSearch', id: row.id })]);
+			entries.push([t.deleteSearch, () => send({ type: 'deleteSearch', id: row.id })]);
+		} else if (row.kind === 'tag' && row.id) {
+			entries.push([t.searchFromTag, () => send({ type: 'searchFromTag', id: row.id })]);
+		}
+		if (!entries.length) return;
+		closeMenu();
+		menu = el('div', 'nm-menu');
+		menu.setAttribute('role', 'menu');
+		const items = entries.map(([label, action]) => {
+			const item = el('button', 'nm-menu-item');
+			item.type = 'button';
+			item.setAttribute('role', 'menuitem');
+			item.appendChild(el('span', '', label));
+			item.addEventListener('click', () => { closeMenu(true); action(); });
+			menu.appendChild(item);
+			return item;
+		});
+		document.body.appendChild(menu);
+		const box = menu.getBoundingClientRect();
+		menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - box.width - 4))}px`;
+		menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - box.height - 4))}px`;
+		let pos = 0;
+		items[0].focus();
+		menu.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape') { closeMenu(true); e.preventDefault(); }
+			else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { pos = (pos + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; items[pos].focus(); e.preventDefault(); }
+			else if (e.key === 'Tab') e.preventDefault();
 		});
 	}
 

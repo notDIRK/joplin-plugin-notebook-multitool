@@ -51,3 +51,50 @@ export async function loadNotes(joplin: Pick<Joplin, 'data'>, folderIds: string[
 	}
 	return result;
 }
+
+async function pages(joplin: Pick<Joplin, 'data'>, path: string[], query: Record<string, unknown>): Promise<any[]> {
+	const all: any[] = [];
+	for (let page = 1; page <= 50; page++) {
+		const res = await joplin.data.get(path, { ...query, page, limit: PAGE_SIZE });
+		all.push(...(res?.items ?? []));
+		if (!res?.has_more) break;
+	}
+	return all;
+}
+
+/** All tags (id and title). */
+export async function loadTags(joplin: Pick<Joplin, 'data'>): Promise<{ id: string; title: string }[]> {
+	return (await pages(joplin, ['tags'], { fields: ['id', 'title'] })).filter(t => typeof t?.id === 'string' && typeof t?.title === 'string');
+}
+
+/** Notes of the given tags, sorted. A tag that fails to load is left out. */
+export async function loadTagNotes(joplin: Pick<Joplin, 'data'>, tagIds: string[], sort: NoteSort): Promise<Map<string, SortedNote[]>> {
+	const result = new Map<string, SortedNote[]>();
+	for (const id of tagIds) {
+		try {
+			const notes: SortedNote[] = await pages(joplin, ['tags', id, 'notes'], { fields: NOTE_FIELDS });
+			result.set(id, sortNotes(notes.filter(n => n && !n.deleted_time), sort.field, sort.reverse));
+		} catch (error) {
+			console.info(`notebook-multitool: notes of tag ${id} not loaded`, error);
+		}
+	}
+	return result;
+}
+
+/** Most notes a virtual notebook lists. */
+export const SEARCH_LIMIT = 100;
+
+/** Runs each search once (Joplin's search syntax); results in Joplin's order. */
+export async function runSearches(joplin: Pick<Joplin, 'data'>, searches: { id: string; query: string }[]): Promise<Map<string, SortedNote[]>> {
+	const result = new Map<string, SortedNote[]>();
+	for (const s of searches) {
+		try {
+			const res = await joplin.data.get(['search'], { query: s.query, type: 'note', fields: NOTE_FIELDS, limit: SEARCH_LIMIT });
+			result.set(s.id, ((res?.items ?? []) as SortedNote[]).filter(n => n && !n.deleted_time));
+		} catch (error) {
+			console.info(`notebook-multitool: search ${s.id} failed`, error);
+			result.set(s.id, []);
+		}
+	}
+	return result;
+}

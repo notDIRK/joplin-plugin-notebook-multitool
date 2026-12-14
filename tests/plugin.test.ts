@@ -1,4 +1,4 @@
-import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING } from '../src/plugin';
+import { setupPlugin, PLUGIN_ID, PANEL_ID, TOGGLE_COMMAND, UNDO_COMMAND, REMOVE_DATA_COMMAND, CONFIRM_SETTING, EXPANDED_SETTING, TREE_SETTING, TIMESTAMP_SETTING, SHOW_NOTES_SETTING, SHOW_TAGS_SETTING, SEARCHES_SETTING } from '../src/plugin';
 import { COMMAND_NAME as STAMP_COMMAND } from '../src/timestamp/feature';
 import { THEME_SETTING, TOGGLE_STYLE_COMMAND } from '../src/theme/feature';
 import { MenuItemLocation, ModelType, SettingItemType } from 'api/types';
@@ -24,6 +24,11 @@ interface FakeOpts {
 	selectedNote?: string;
 	/** Joplin's global settings, e.g. the note sort order. */
 	globals?: Record<string, any>;
+	tags?: { id: string; title: string; notes?: string[] }[];
+	/** Query -> note ids returned by the search API. */
+	searchResults?: Record<string, string[]>;
+	/** What the dialog returns, in order. */
+	dialogResults?: any[];
 }
 
 function fakeJoplin(opts: FakeOpts = {}) {
@@ -54,6 +59,10 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	let selectedNote = opts.selectedNote ?? '';
 	const notes = new Map<string, any>((opts.notes ?? []).map(n => [n.id, { is_todo: 0, todo_completed: 0, deleted_time: 0, user_updated_time: 1, ...n }]));
 	const noteGets: string[] = [];
+	const tagList = opts.tags ?? [];
+	const searches: string[] = [];
+	const dialogResults = [...(opts.dialogResults ?? [])];
+	const pick = (n: any, fields?: string[]) => { const item: any = {}; for (const field of fields ?? Object.keys(n)) item[field] = n[field]; return item; };
 	const record = (name: string) => async (...args: any[]) => { calls.push({ name, args }); };
 	const meta = (id: string) => {
 		const ud = folders.get(id).user_data;
@@ -96,6 +105,15 @@ function fakeJoplin(opts: FakeOpts = {}) {
 						return item;
 					});
 					return { items, has_more: false };
+				}
+				if (path.length === 1 && path[0] === 'tags') return { items: tagList.map(t => ({ id: t.id, title: t.title })), has_more: false };
+				if (path.length === 3 && path[0] === 'tags') {
+					const tag = tagList.find(t => t.id === path[1]);
+					return { items: (tag?.notes ?? []).map(id => pick(notes.get(id), query?.fields)), has_more: false };
+				}
+				if (path.length === 1 && path[0] === 'search') {
+					searches.push(query.query);
+					return { items: (opts.searchResults?.[query.query] ?? []).map(id => pick(notes.get(id), query?.fields)), has_more: false };
 				}
 				if (path.length === 2 && path[0] === 'notes') {
 					const n = notes.get(path[1]);
@@ -158,7 +176,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 				setButtons: record('dialogs.setButtons'),
 				setHtml: record('dialogs.setHtml'),
 				addScript: record('dialogs.addScript'),
-				open: async () => ({ id: 'cancel' }),
+				open: async (handle: string) => { calls.push({ name: 'dialogs.open', args: [handle] }); return dialogResults.shift() ?? { id: 'cancel' }; },
 				showMessageBox: async (message: string) => { calls.push({ name: 'showMessageBox', args: [message] }); return answers.shift() ?? 0; },
 				showToast: record('showToast'),
 			},
@@ -170,7 +188,7 @@ function fakeJoplin(opts: FakeOpts = {}) {
 	tick = async () => { for (const job of jobs) await job(); };
 	const deps = { every: (fn: () => Promise<void>) => { jobs.push(fn); }, platform: opts.platform, writeFile: async () => undefined };
 	return {
-		api, deps, calls, writes, commands, posted, settings, meta, folders, notes, noteGets,
+		api, deps, calls, writes, commands, posted, settings, meta, folders, notes, noteGets, searches,
 		send: (msg: any) => onMessage.panel(msg),
 		sync: () => (onSync as any)(),
 		tick: () => (tick as any)(),
@@ -650,5 +668,133 @@ describe('filter (0.3)', () => {
 		const f = await start();
 		expect((await f.send({ type: 'filter', text: 'x'.repeat(500) })).filter.length).toBe(200);
 		expect((await f.send({ type: 'filter', text: { evil: 1 } })).filter).toBe('');
+	});
+});
+
+describe('tags (0.3)', () => {
+	const notes = [{ id: 'n1', parent_id: 'w', title: 'Kick-off' }];
+	const tags = [{ id: 't1', title: 'projekt/alpha', notes: ['n1'] }, { id: 't2', title: 'offen' }];
+
+	test('a public switch, on by default; the section lists tags as a tree', async () => {
+		const f = await start({ notes, tags });
+		const all = Object.assign({}, ...f.calls.filter(c => c.name === 'registerSettings').map(c => c.args[0]));
+		expect(all[SHOW_TAGS_SETTING]).toMatchObject({ type: SettingItemType.Bool, value: true, public: true });
+		const state = await f.send({ type: 'ready' });
+		expect(state.sections.tags).toBe(true);
+		expect(state.tagRows.map((r: any) => r.key)).toEqual(['tag:offen', 'tag:projekt']);
+	});
+
+	test('expanding a group and a tag shows its notes', async () => {
+		const f = await start({ notes, tags });
+		await f.send({ type: 'toggleExtra', key: 'tag:projekt' });
+		const state = await f.send({ type: 'toggleExtra', key: 'tag:projekt/alpha' });
+		expect(state.tagRows.map((r: any) => r.key)).toEqual(['tag:offen', 'tag:projekt', 'tag:projekt/alpha', 'tag:projekt/alpha>n1']);
+	});
+
+	test("clicking a tag opens it in Joplin's note list", async () => {
+		const f = await start({ tags });
+		await f.send({ type: 'openTag', id: 't2' });
+		expect(f.calls.find(c => c.name === 'execute:openTag')?.args).toEqual(['t2']);
+	});
+
+	test('a closed section loads nothing', async () => {
+		const f = await start({ notes, tags });
+		const state = await f.send({ type: 'toggleExtra', key: 'section:tags' });
+		expect(state.sections.tags).toBe(false);
+		expect(state.tagRows).toEqual([]);
+	});
+
+	test('switched off: no tag section', async () => {
+		const f = await start({ tags, values: { [SHOW_TAGS_SETTING]: false } });
+		const state = await f.send({ type: 'ready' });
+		expect(state.tagRows).toEqual([]);
+		expect(state.sections.tags).toBe(false);
+		expect(state.showTags).toBe(false);
+	});
+});
+
+describe('virtual notebooks (0.3)', () => {
+	const notes = [{ id: 'n1', parent_id: 'w', title: 'Kick-off' }, { id: 'n2', parent_id: 'p', title: 'Todo', is_todo: 1 }];
+	const stored = (f: any) => JSON.parse(f.settings[SEARCHES_SETTING]);
+
+	test('adding: the dialog asks for name and query; the new one is saved and listed', async () => {
+		const f = await start({ notes, dialogResults: [{ id: 'ok', formData: { search: { name: 'Offene Aufgaben', query: 'type:todo iscompleted:0' } } }] });
+		const state = await f.send({ type: 'addSearch' });
+		expect(stored(f)).toEqual([expect.objectContaining({ name: 'Offene Aufgaben', query: 'type:todo iscompleted:0' })]);
+		expect(state.searchRows.map((r: any) => r.title)).toEqual(['Offene Aufgaben']);
+	});
+
+	test('the dialog escapes stored text', async () => {
+		const f = await start({ dialogResults: [{ id: 'ok', formData: { search: { name: '<img src=x onerror=alert(1)>', query: 'a"b' } } }, { id: 'cancel' }] });
+		await f.send({ type: 'addSearch' });
+		await f.send({ type: 'editSearch', id: stored(f)[0].id });
+		const html = f.calls.filter(c => c.name === 'dialogs.setHtml').map(c => c.args[1]).pop();
+		expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+		expect(html).toContain('a&quot;b');
+		expect(html).not.toContain('<img');
+	});
+
+	test('cancelled or empty: nothing is saved', async () => {
+		const f = await start({ dialogResults: [{ id: 'cancel' }, { id: 'ok', formData: { search: { name: ' ', query: 'x' } } }] });
+		await f.send({ type: 'addSearch' });
+		const state = await f.send({ type: 'addSearch' });
+		expect(f.settings[SEARCHES_SETTING] ?? '[]').toBe('[]');
+		expect(state.notice).toBe('');
+	});
+
+	test('expanding runs the search and lists the notes found', async () => {
+		const f = await start({ notes, searchResults: { 'type:todo': ['n2'] }, values: { [SEARCHES_SETTING]: JSON.stringify([{ id: 's1', name: 'Todos', query: 'type:todo' }]) } });
+		const state = await f.send({ type: 'toggleExtra', key: 'search:s1' });
+		expect(f.searches).toContain('type:todo');
+		expect(state.searchRows.map((r: any) => [r.key, r.kind])).toEqual([['search:s1', 'search'], ['search:s1>n2', 'note']]);
+	});
+
+	test('a collapsed virtual notebook does not search', async () => {
+		const f = await start({ notes, values: { [SEARCHES_SETTING]: JSON.stringify([{ id: 's1', name: 'Todos', query: 'type:todo' }]) } });
+		await f.send({ type: 'ready' });
+		expect(f.searches).toEqual([]);
+	});
+
+	test('editing changes name and query; deleting asks first', async () => {
+		const f = await start({
+			answers: [1, 0],
+			values: { [SEARCHES_SETTING]: JSON.stringify([{ id: 's1', name: 'Todos', query: 'type:todo' }]) },
+			dialogResults: [{ id: 'ok', formData: { search: { name: 'Tasks', query: 'type:todo iscompleted:0' } } }],
+		});
+		await f.send({ type: 'editSearch', id: 's1' });
+		expect(stored(f)).toEqual([{ id: 's1', name: 'Tasks', query: 'type:todo iscompleted:0' }]);
+		await f.send({ type: 'deleteSearch', id: 's1' });
+		expect(stored(f).length).toBe(1);
+		await f.send({ type: 'deleteSearch', id: 's1' });
+		expect(stored(f)).toEqual([]);
+	});
+
+	test('a tag can become a virtual notebook: the dialog is filled with its query', async () => {
+		const f = await start({ tags: [{ id: 't1', title: 'projekt alpha' }], dialogResults: [{ id: 'ok', formData: { search: { name: 'projekt alpha', query: 'tag:"projekt alpha"' } } }] });
+		await f.send({ type: 'searchFromTag', id: 't1' });
+		const html = f.calls.filter(c => c.name === 'dialogs.setHtml').map(c => c.args[1]).pop();
+		expect(html).toContain('tag:&quot;projekt alpha&quot;');
+		expect(stored(f)[0].query).toBe('tag:"projekt alpha"');
+	});
+});
+
+describe('panel in the notDIRK style (0.3)', () => {
+	test('style off: the panel keeps Joplin colours', async () => {
+		const f = await start();
+		expect((await f.send({ type: 'ready' })).panelVars).toBeNull();
+	});
+
+	test('style on: the panel gets the palette of the current variant', async () => {
+		const f = await start({ values: { [THEME_SETTING]: true } });
+		const state = await f.send({ type: 'ready' });
+		expect(state.panelVars['--joplin-background-color']).toBe('#1A1A1A');
+	});
+
+	test('switching the style on is picked up by the next refresh', async () => {
+		const f = await start();
+		await f.send({ type: 'ready' });
+		f.settings[THEME_SETTING] = true;
+		await f.tick();
+		expect(f.posted[f.posted.length - 1].state.panelVars).not.toBeNull();
 	});
 });

@@ -1,4 +1,4 @@
-import { buildChromeCss, buildNoteCss, PALETTES, safeColor } from '../../src/theme/css';
+import { buildChromeCss, buildNoteCss, PALETTES, safeColor, panelVars } from '../../src/theme/css';
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -102,5 +102,21 @@ describe('safeColor', () => {
 		expect(safeColor('red')).toBeUndefined();
 		expect(safeColor('#12345g')).toBeUndefined();
 		expect(safeColor(undefined)).toBeUndefined();
+	});
+});
+
+describe('panelVars (0.3)', () => {
+	test("override Joplin's variables in the panel with the notDIRK palette", () => {
+		expect(panelVars('dark')).toMatchObject({ '--joplin-background-color': '#1A1A1A', '--joplin-color': '#E6E6E6' });
+		expect(panelVars('light')).toMatchObject({ '--joplin-background-color': '#FFFFFF', '--joplin-color': '#1A1A1A' });
+	});
+
+	test('every value is a plain colour, every name a --joplin- variable', () => {
+		for (const v of ['dark', 'light'] as const) {
+			for (const [name, value] of Object.entries(panelVars(v))) {
+				expect(name).toMatch(/^--joplin-[a-z0-9-]+$/);
+				expect(value).toMatch(/^(#[0-9A-Fa-f]{6}|rgba?\([0-9., ]+\))$/);
+			}
+		}
 	});
 });

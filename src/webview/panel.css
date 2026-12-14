@@ -84,3 +84,17 @@ body { margin: 0; }
 }
 .nm-filter:focus { outline: 2px solid var(--joplin-color, #32373f); outline-offset: -1px; }
 .nm-match > .nm-label { font-weight: bold; }
+/* Tags and virtual notebooks (0.3) */
+.nm-extra { border-top: 1px solid var(--joplin-divider-color, #ddd); margin-top: 6px; padding-top: 2px; }
+.nm-extra-head { display: flex; align-items: center; padding-right: 8px; }
+.nm-extra-toggle {
+	flex: 1; display: flex; align-items: center; gap: 4px; padding: 4px 4px; font: inherit; color: inherit;
+	background: transparent; border: 0; text-align: left; cursor: pointer;
+}
+.nm-section-label { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; }
+.nm-add {
+	font: inherit; line-height: 1; padding: 1px 7px; cursor: pointer; color: inherit; background: transparent;
+	border: 1px solid var(--joplin-divider-color, #ddd); border-radius: 4px;
+}
+.nm-add:hover, .nm-extra-toggle:hover { background: var(--joplin-background-color-hover3, #eee); }
+.nm-extra-icon { opacity: 0.7; }

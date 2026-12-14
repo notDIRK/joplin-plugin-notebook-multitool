@@ -34,6 +34,23 @@ export interface Messages {
 	icon: string;
 	showNotesLabel: string;
 	untitled: string;
+	showTagsLabel: string;
+	showTagsDescription: string;
+	tags: string;
+	virtualNotebooks: string;
+	addSearch: string;
+	editSearch: string;
+	deleteSearch: string;
+	deleteSearchConfirm: (name: string) => string;
+	searchFromTag: string;
+	searchName: string;
+	searchQuery: string;
+	searchHelp: string;
+	noSearches: string;
+	noTags: string;
+	noticeTooMany: string;
+	save: string;
+	cancel: string;
 	filterPlaceholder: string;
 	noMatch: string;
 	showNotesDescription: string;
@@ -80,6 +97,23 @@ const en: Messages = {
 	icon: 'Icon',
 	showNotesLabel: 'Show notes in the tree',
 	untitled: 'Untitled',
+	showTagsLabel: 'Show tags in the panel',
+	showTagsDescription: 'Tags as a tree below the notebooks: "project/alpha" goes below "project". Click a tag to list its notes in Joplin.',
+	tags: 'Tags',
+	virtualNotebooks: 'Virtual notebooks',
+	addSearch: 'New virtual notebook',
+	editSearch: 'Edit virtual notebook',
+	deleteSearch: 'Delete virtual notebook',
+	deleteSearchConfirm: name => `Delete the virtual notebook "${name}"? No note is deleted.`,
+	searchFromTag: 'Virtual notebook from this tag…',
+	searchName: 'Name',
+	searchQuery: "Search (Joplin's search syntax)",
+	searchHelp: 'Examples: tag:project tag:open (notes with both tags) · notebook:Work type:todo iscompleted:0 · updated:day-7. Shows up to 100 notes. Stored on this device.',
+	noSearches: 'No virtual notebook yet.',
+	noTags: 'No tags.',
+	noticeTooMany: 'There are already 100 virtual notebooks.',
+	save: 'Save',
+	cancel: 'Cancel',
 	filterPlaceholder: 'Filter notebooks…',
 	noMatch: 'Nothing matches the filter.',
 	showNotesDescription: 'An expanded notebook lists its notes below its sub-notebooks, sorted like Joplin\'s note list. Click a note to open it.',
@@ -129,6 +163,23 @@ const de: Messages = {
 	icon: 'Symbol',
 	showNotesLabel: 'Notizen im Baum zeigen',
 	untitled: 'Ohne Titel',
+	showTagsLabel: 'Schlagwörter im Panel zeigen',
+	showTagsDescription: 'Schlagwörter als Baum unter den Notizbüchern: „projekt/alpha“ steht unter „projekt“. Ein Klick zeigt die Notizen in Joplins Notizliste.',
+	tags: 'Schlagwörter',
+	virtualNotebooks: 'Virtuelle Notizbücher',
+	addSearch: 'Neues virtuelles Notizbuch',
+	editSearch: 'Virtuelles Notizbuch bearbeiten',
+	deleteSearch: 'Virtuelles Notizbuch löschen',
+	deleteSearchConfirm: name => `Virtuelles Notizbuch „${name}“ löschen? Es wird keine Notiz gelöscht.`,
+	searchFromTag: 'Virtuelles Notizbuch aus diesem Schlagwort…',
+	searchName: 'Name',
+	searchQuery: 'Suche (Joplins Suchsprache)',
+	searchHelp: 'Beispiele: tag:projekt tag:offen (Notizen mit beiden Schlagwörtern) · notebook:Arbeit type:todo iscompleted:0 · updated:day-7. Zeigt bis zu 100 Notizen. Gespeichert auf diesem Gerät.',
+	noSearches: 'Noch kein virtuelles Notizbuch.',
+	noTags: 'Keine Schlagwörter.',
+	noticeTooMany: 'Es gibt schon 100 virtuelle Notizbücher.',
+	save: 'Speichern',
+	cancel: 'Abbrechen',
 	filterPlaceholder: 'Notizbücher filtern…',
 	noMatch: 'Nichts passt zum Filter.',
 	showNotesDescription: 'Ein aufgeklapptes Notizbuch zeigt seine Notizen unter den Unter-Notizbüchern, sortiert wie Joplins Notizliste. Ein Klick öffnet die Notiz.',
