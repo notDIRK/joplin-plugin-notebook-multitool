@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 - Notes in the tree (can be turned off): an expanded notebook lists its notes below its sub-notebooks,
   sorted like Joplin's note list; click opens, drag onto a notebook moves (asks first, can be undone).
