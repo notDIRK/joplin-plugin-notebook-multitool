@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-14
+
 ### Added
 - Panel instead of Joplin's sidebar (off by default): *View → Notebook Multitool instead of the sidebar* or
   the switch in the options hides Joplin's sidebar; the panel then offers **+** (new notebook), the trash and
