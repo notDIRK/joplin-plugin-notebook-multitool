@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
 - Subpages — notes below notes (can be turned off): Tab / Shift+Tab on a note in the panel, *Insert as subpage*
   when a note is dropped on another note (or *Combine…*, as before), *New subpage* and *Move up one level* in the
