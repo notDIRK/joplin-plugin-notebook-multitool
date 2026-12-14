@@ -43,6 +43,9 @@ export interface Messages {
 	trash: string;
 	newNotebook: string;
 	synchronise: string;
+	allNotes: string;
+	showMore: string;
+	noNotes: string;
 	tags: string;
 	virtualNotebooks: string;
 	addSearch: string;
@@ -120,6 +123,9 @@ const en: Messages = {
 	trash: 'Trash',
 	newNotebook: 'New notebook',
 	synchronise: 'Synchronise',
+	allNotes: 'All notes',
+	showMore: 'Show more',
+	noNotes: 'No notes',
 	tags: 'Tags',
 	virtualNotebooks: 'Virtual notebooks',
 	addSearch: 'New virtual notebook',
@@ -200,6 +206,9 @@ const de: Messages = {
 	trash: 'Papierkorb',
 	newNotebook: 'Neues Notizbuch',
 	synchronise: 'Synchronisieren',
+	allNotes: 'Alle Notizen',
+	showMore: 'Mehr anzeigen',
+	noNotes: 'Keine Notizen',
 	tags: 'Schlagwörter',
 	virtualNotebooks: 'Virtuelle Notizbücher',
 	addSearch: 'Neues virtuelles Notizbuch',

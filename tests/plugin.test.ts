@@ -138,6 +138,11 @@ function fakeJoplin(opts: FakeOpts = {}) {
 					});
 					return { items, has_more: false };
 				}
+				if (path.length === 1 && path[0] === 'notes') {
+					const all = [...notes.values()];
+					const start = ((query?.page ?? 1) - 1) * (query?.limit ?? 100);
+					return { items: all.slice(start, start + (query?.limit ?? 100)).map(n => pick(n, query?.fields)), has_more: start + (query?.limit ?? 100) < all.length };
+				}
 				if (path.length === 1 && path[0] === 'tags') return { items: [...tags.values()].map(t => pick(t, query?.fields ?? ['id', 'title'])), has_more: false };
 				if (path.length === 3 && path[0] === 'tags') {
 					const tag = tags.get(path[1]);
@@ -1136,5 +1141,35 @@ describe('panel instead of the sidebar', () => {
 	test('without sidebar mode the panel stays as it is', async () => {
 		const f = await start();
 		expect((await f.send({ type: 'ready' })).sidebarMode).toBe(false);
+	});
+});
+
+describe('all notes (0.3.2)', () => {
+	const many = Array.from({ length: 150 }, (_, i) => ({ id: `n${i}`, parent_id: i % 2 ? 'w' : 'p', title: `Note ${String(i).padStart(3, '0')}` }));
+
+	test('closed by default: nothing is loaded', async () => {
+		const f = await start({ notes: many });
+		const state = await f.send({ type: 'ready' });
+		expect(state.sections.all).toBe(false);
+		expect(state.allRows).toEqual([]);
+	});
+
+	test('opened it lists 100 notes of every notebook, then 100 more on request', async () => {
+		const f = await start({ notes: many, globals: { 'notes.sortOrder.field': 'title', 'notes.sortOrder.reverse': false } });
+		let state = await f.send({ type: 'toggleExtra', key: 'section:all' });
+		expect(state.sections.all).toBe(true);
+		expect(state.allRows).toHaveLength(100);
+		expect(state.allRows[0]).toMatchObject({ kind: 'note', id: 'n0', title: 'Note 000' });
+		expect(state.allMore).toBe(true);
+		state = await f.send({ type: 'moreAll' });
+		expect(state.allRows).toHaveLength(150);
+		expect(state.allMore).toBe(false);
+	});
+
+	test('a click on a note opens it', async () => {
+		const f = await start({ notes: many });
+		await f.send({ type: 'toggleExtra', key: 'section:all' });
+		await f.send({ type: 'openNote', id: 'n7' });
+		expect(f.calls.find(c => c.name === 'execute:openNote')?.args).toEqual(['n7']);
 	});
 });

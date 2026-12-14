@@ -70,7 +70,10 @@ Jeder Teil lässt sich unter *Werkzeuge → Optionen → Notebook Multitool* ein
 
 *Ansicht → Notebook Multitool statt Seitenleiste* (oder der Schalter unter *Werkzeuge → Optionen → Notebook
 Multitool*) blendet Joplins Seitenleiste aus und ergänzt, was das Panel als Ersatz braucht: **+** für ein
-neues Notizbuch, den Papierkorb und einen Knopf zum Synchronisieren. Plugins können ihr Panel nicht selbst
+neues Notizbuch, den Papierkorb und einen Knopf zum Synchronisieren. **Alle Notizen** oben im Panel (immer
+da, ab Werk zugeklappt) listet die Notizen aller Notizbücher in Joplins Sortierung, je 100 mit *Mehr
+anzeigen*; Plugins können Joplins eigene Notizliste nicht auf alle Notizen umschalten, deshalb steht die
+Liste im Panel. Plugins können ihr Panel nicht selbst
 platzieren; beim ersten Mal öffnet das Plugin Joplins Layout-Modus und bittet darum, beim Panel so oft auf
 den Pfeil nach links zu klicken, bis es die Spalte ganz links ist (unterwegs steht es manchmal über oder
 unter einer Nachbarspalte; einfach weiterklicken), dann Escape. Joplin merkt sich das Layout. Ausschalten

@@ -60,7 +60,9 @@ Every part can be switched on or off on its own under *Tools → Options → Not
 
 *View → Notebook Multitool instead of the sidebar* (or the switch under *Tools → Options → Notebook Multitool*)
 hides Joplin's sidebar and adds what the panel needs to replace it: **+** for a new notebook, the trash and
-a sync button. Plugins cannot place their panel themselves; the first time, the plugin opens Joplin's
+a sync button. **All notes** at the top of the panel (always there, closed by default) lists the notes of
+every notebook in Joplin's sort order, 100 at a time with *Show more*; plugins cannot switch Joplin's own
+note list to all notes, so the list is in the panel. Plugins cannot place their panel themselves; the first time, the plugin opens Joplin's
 layout mode and asks you to click the left arrow on the panel until it is the leftmost column (on the way
 it sometimes sits above or below a neighbour; keep clicking), then press Escape. Joplin keeps that layout.
 Switching off brings Joplin's sidebar back; the panel stays where you put it.

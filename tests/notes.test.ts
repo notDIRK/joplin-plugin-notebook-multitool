@@ -1,4 +1,4 @@
-import { sortNotes, loadNotes, NOTE_FIELDS } from '../src/notes';
+import { sortNotes, loadNotes, loadAllNotes, NOTE_FIELDS } from '../src/notes';
 
 const n = (id: string, title: string, extra: object = {}) => ({ id, title, ...extra });
 
@@ -56,5 +56,54 @@ describe('loadNotes', () => {
 		const result = await loadNotes({ data } as any, ['gone', 'f'], { field: 'title', reverse: false });
 		expect(result.has('gone')).toBe(false);
 		expect(result.get('f')?.length).toBe(1);
+	});
+});
+
+describe('loadAllNotes', () => {
+	const make = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `n${i}`, parent_id: 'f', title: `Note ${i}`, is_todo: 0, todo_completed: 0, user_updated_time: i, user_created_time: i, order: 0, deleted_time: 0 }));
+	const fake = (notes: any[]) => {
+		const queries: any[] = [];
+		return {
+			queries,
+			data: {
+				get: async (path: string[], q: any) => {
+					expect(path).toEqual(['notes']);
+					queries.push(q);
+					const start = (q.page - 1) * q.limit;
+					return { items: notes.slice(start, start + q.limit), has_more: start + q.limit < notes.length };
+				},
+			},
+		};
+	};
+
+	test('loads up to the limit, newest first like Joplin, and says whether there are more', async () => {
+		const f = fake(make(250));
+		const res = await loadAllNotes(f as any, 200, { field: 'user_updated_time', reverse: true });
+		expect(res.notes).toHaveLength(200);
+		expect(res.more).toBe(true);
+		expect(f.queries[0]).toMatchObject({ order_by: 'user_updated_time', order_dir: 'DESC', limit: 100, fields: NOTE_FIELDS });
+		expect(f.queries).toHaveLength(2);
+	});
+
+	test('all loaded: no more; notes in the trash are left out', async () => {
+		const notes = make(3);
+		notes[1].deleted_time = 5;
+		const res = await loadAllNotes(fake(notes) as any, 100, { field: 'title', reverse: false });
+		expect(res.notes.map(n => n.id)).toEqual(['n0', 'n2']);
+		expect(res.more).toBe(false);
+	});
+
+	test('title order asks for title ascending, custom order for order descending', async () => {
+		const a = fake(make(1));
+		await loadAllNotes(a as any, 100, { field: 'title', reverse: false });
+		expect(a.queries[0]).toMatchObject({ order_by: 'title', order_dir: 'ASC' });
+		const b = fake(make(1));
+		await loadAllNotes(b as any, 100, { field: 'order', reverse: false });
+		expect(b.queries[0]).toMatchObject({ order_by: 'order', order_dir: 'DESC' });
+	});
+
+	test('a failing request gives an empty list instead of an error', async () => {
+		const res = await loadAllNotes({ data: { get: async () => { throw new Error('x'); } } } as any, 100, { field: 'title', reverse: false });
+		expect(res).toEqual({ notes: [], more: false });
 	});
 });

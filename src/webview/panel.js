@@ -113,6 +113,8 @@
 		}
 		body.appendChild(notice);
 
+		body.appendChild(extraSection('all', 'allRows', t.allNotes, t.noNotes));
+
 		if (state.favorites.length) {
 			const section = el('div', 'nm-favorites');
 			section.appendChild(el('div', 'nm-section', t.favorites));
@@ -141,7 +143,7 @@
 		if (!state.rows.length) body.appendChild(el('div', 'nm-empty', state.filter ? t.noMatch : t.empty));
 		tree.dataset.list = 'rows';
 		const all = new Set();
-		for (const list of ['rows', 'tagRows', 'searchRows']) for (const r of state[list] || []) all.add(fkOf(list, r));
+		for (const list of ['rows', 'allRows', 'tagRows', 'searchRows']) for (const r of state[list] || []) all.add(fkOf(list, r));
 		if (!all.has(focusedId)) {
 			const first = state.rows.find(r => r.selected) || state.rows[0];
 			focusedId = first ? fkOf('rows', first) : '';
@@ -218,6 +220,12 @@
 		ul.dataset.list = list;
 		rows.forEach((row, index) => ul.appendChild(treeItem(row, index, list)));
 		section.appendChild(ul);
+		if (name === 'all' && state.allMore) {
+			const more = el('button', 'nm-more', t.showMore);
+			more.type = 'button';
+			more.addEventListener('click', () => send({ type: 'moreAll' }));
+			section.appendChild(more);
+		}
 		return section;
 	}
 

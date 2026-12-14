@@ -5,8 +5,8 @@ import { Loaded, loadFolders } from './load';
 import { messagesFor, Messages } from './messages';
 import { Change, invert, PlanError, PlanResult, planMetaChange, planMove } from './moves';
 import { ancestorIds, buildView, FolderEntry, signature } from './view';
-import { loadNotes, loadTagNotes, runSearches, SortedNote } from './notes';
-import { buildSearchRows, buildTagRows, newSearch, SavedSearch, MAX_SEARCHES } from './extra';
+import { ALL_NOTES_STEP, loadAllNotes, loadNotes, loadTagNotes, runSearches, SortedNote } from './notes';
+import { buildAllRows, buildSearchRows, buildTagRows, newSearch, SavedSearch, MAX_SEARCHES } from './extra';
 import { SearchStore } from './searchStore';
 import { combineBody } from './combine';
 import { DropPosition } from './folderTree';
@@ -163,6 +163,8 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		if (undoStack.length > MAX_UNDO) undoStack.shift();
 	};
 	let lastSignature = '';
+	/** How many notes "All notes" shows; grows by a step with each "more". Per session. */
+	let allLimit = ALL_NOTES_STEP;
 	let lastSelected = '';
 	let expanded = new Set<string>();
 	/** Panel filter; per session, not saved. */
@@ -209,7 +211,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 	const openFolders = (folders: FolderEntry[]): string[] =>
 		folders.filter(f => expanded.has(f.id) && ancestorIds(folders, f.id).every(id => expanded.has(id))).map(f => f.id);
 
-	interface Extra { tags: { id: string; title: string }[]; tagNotes: Map<string, SortedNote[]>; searches: SavedSearch[]; searchNotes: Map<string, SortedNote[]>; showTags: boolean }
+	interface Extra { tags: { id: string; title: string }[]; tagNotes: Map<string, SortedNote[]>; searches: SavedSearch[]; searchNotes: Map<string, SortedNote[]>; showTags: boolean; allNotes: SortedNote[]; allMore: boolean }
 	interface Snapshot { loaded: Loaded; notes: Map<string, SortedNote[]> | undefined; selected: string; selectedNote: string; sig: string; extra: Extra; vars: Record<string, string> | null }
 
 	/** The notDIRK colours for the panel, if the style is on. */
@@ -235,7 +237,9 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const { searches } = all;
 		const openSearches = extraExpanded.has('section:searches') ? searches.filter(x => extraExpanded.has(`search:${x.id}`)) : [];
 		const searchNotes = await runSearches(joplin, openSearches);
-		return { tags, tagNotes, searches, searchNotes, showTags };
+		// "All notes" loads only while open, and only as far as the user scrolled ("more").
+		const allNotes = extraExpanded.has('section:all') ? await loadAllNotes(joplin, allLimit, sort) : { notes: [], more: false };
+		return { tags, tagNotes, searches, searchNotes, showTags, allNotes: allNotes.notes, allMore: allNotes.more };
 	};
 
 	/** Everything the panel shows, and a signature that changes when any of it does. */
@@ -253,7 +257,7 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const extra = await loadExtra(sort, showNotes);
 		const noteList = (map: Map<string, SortedNote[]> | undefined) =>
 			map ? [...map].map(([id, list]) => [id, list.map(n => [n.id, n.title, n.is_todo, n.todo_completed])]) : '-';
-		const extraSig = JSON.stringify([extra.tags, noteList(extra.tagNotes), extra.searches, noteList(extra.searchNotes), [...extraExpanded]]);
+		const extraSig = JSON.stringify([extra.tags, noteList(extra.tagNotes), extra.searches, noteList(extra.searchNotes), [...extraExpanded], noteList(new Map([['all', extra.allNotes]])), extra.allMore]);
 		const vars = await styleVars();
 		return { loaded, notes, selected, selectedNote, extra, vars, sig: `${signature(loaded.folders, selected)}\n${selectedNote}\n${JSON.stringify(noteList(notes))}\n${extraSig}\n${JSON.stringify(vars)}` };
 	};
@@ -274,10 +278,11 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 		const metas = new Map([...loaded.metas].map(([id, r]) => [id, r.meta]));
 		const view = buildView(loaded.folders, metas, expanded, selected, { notes: current.notes, showNotes: !!current.notes, selectedNoteId: current.selectedNote, filter });
 		const { extra } = current;
-		const sections = { tags: extra.showTags && extraExpanded.has('section:tags'), searches: extraExpanded.has('section:searches') };
+		const sections = { tags: extra.showTags && extraExpanded.has('section:tags'), searches: extraExpanded.has('section:searches'), all: extraExpanded.has('section:all') };
+		const allRows = sections.all ? buildAllRows(extra.allNotes, filter, current.selectedNote) : [];
 		const tagRows = sections.tags ? buildTagRows(extra.tags, extraExpanded, extra.tagNotes, filter, current.selectedNote) : [];
 		const searchRows = sections.searches ? buildSearchRows(extra.searches, extraExpanded, extra.searchNotes, filter, current.selectedNote) : [];
-		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, sidebarMode: !!(await joplin.settings.value(SIDEBAR_SETTING)), notice, t: texts, colors: COLORS, icons: ICONS };
+		return { ...view, selectedNoteId: current.selectedNote, panelVars: current.vars, tagRows, searchRows, allRows, allMore: sections.all && extra.allMore, sections, showTags: extra.showTags, filter, canUndo: undoStack.length > 0, sidebarMode: !!(await joplin.settings.value(SIDEBAR_SETTING)), notice, t: texts, colors: COLORS, icons: ICONS };
 	};
 
 	// ---- Writing -------------------------------------------------------------
@@ -579,6 +584,10 @@ async function setupTree(joplin: PluginApi, t: Messages, deps: Deps): Promise<vo
 			return commit(planMetaChange(data.folders, data.metas, String(msg.id ?? ''), { icon }));
 		},
 		undo: async () => undo(),
+		moreAll: async () => {
+			allLimit += ALL_NOTES_STEP;
+			return '';
+		},
 		openTrash: async () => {
 			await joplin.commands.execute('openFolder', TRASH_FOLDER_ID);
 			return '';

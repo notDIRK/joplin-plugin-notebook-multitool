@@ -112,3 +112,8 @@ body { margin: 0; }
 	border: 1px solid var(--joplin-divider-color, #ddd); border-radius: 4px;
 }
 .nm-sync:hover { background: var(--joplin-background-color-hover3, #eee); }
+.nm-more {
+	display: block; margin: 2px 8px 4px 24px; font: inherit; font-size: 0.9em; padding: 2px 8px; cursor: pointer;
+	color: inherit; background: transparent; border: 1px solid var(--joplin-divider-color, #ddd); border-radius: 4px;
+}
+.nm-more:hover { background: var(--joplin-background-color-hover3, #eee); }

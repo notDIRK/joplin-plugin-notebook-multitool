@@ -1,4 +1,4 @@
-import { buildTagRows, buildSearchRows, newSearch, MAX_SEARCHES } from '../src/extra';
+import { buildTagRows, buildSearchRows, buildAllRows, newSearch, MAX_SEARCHES } from '../src/extra';
 
 const tags = [
 	{ id: 't1', title: 'projekt/alpha' },
@@ -62,5 +62,17 @@ describe('virtual notebooks', () => {
 
 	test('there is an upper limit', () => {
 		expect(MAX_SEARCHES).toBeGreaterThanOrEqual(50);
+	});
+});
+
+describe('buildAllRows', () => {
+	const notes = [{ id: 'a', parent_id: 'f', title: 'Alpha plan' }, { id: 'b', parent_id: 'f', title: 'Budget' }];
+	test('one note row each, top level, with the selected one marked', () => {
+		const rows = buildAllRows(notes, '', 'b');
+		expect(rows.map(r => [r.kind, r.id, r.depth, r.selected])).toEqual([['note', 'a', 0, false], ['note', 'b', 0, true]]);
+		expect(new Set(rows.map(r => r.key)).size).toBe(2);
+	});
+	test('the filter narrows the list', () => {
+		expect(buildAllRows(notes, 'budg', '').map(r => r.id)).toEqual(['b']);
 	});
 });

@@ -130,3 +130,9 @@ export function buildSearchRows(searches: SavedSearch[], expanded: Set<string>, 
 	}
 	return rows;
 }
+
+/** Rows of "All notes" (top level), narrowed by the filter. */
+export function buildAllRows(notes: NoteEntry[], filter: string, selectedNoteId = ''): ExtraRow[] {
+	const query = normalize(filter.trim());
+	return noteRows(notes.filter(n => !query || normalize(n.title).includes(query)), 'all', 0, selectedNoteId);
+}

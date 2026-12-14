@@ -93,3 +93,31 @@ export async function runSearches(joplin: Pick<Joplin, 'data'>, searches: { id: 
 	}
 	return result;
 }
+
+/** Notes a step of "All notes" adds. */
+export const ALL_NOTES_STEP = 100;
+
+/**
+ * The first `limit` notes of all notebooks in Joplin's sort order ("All notes"
+ * in the panel: plugins cannot switch Joplin's own note list to all notes).
+ * `more` = there are further notes.
+ */
+export async function loadAllNotes(joplin: Pick<Joplin, 'data'>, limit: number, sort: NoteSort): Promise<{ notes: SortedNote[]; more: boolean }> {
+	const orderBy = ['user_updated_time', 'user_created_time', 'order'].includes(sort.field) ? sort.field : 'title';
+	const orderDir = orderBy === 'order' || sort.reverse ? 'DESC' : 'ASC';
+	const all: SortedNote[] = [];
+	let more = false;
+	try {
+		for (let page = 1; all.length < limit; page++) {
+			const res = await joplin.data.get(['notes'], { fields: NOTE_FIELDS, order_by: orderBy, order_dir: orderDir, page, limit: PAGE_SIZE });
+			all.push(...(res?.items ?? []));
+			more = !!res?.has_more;
+			if (!more) break;
+		}
+	} catch (error) {
+		console.info('notebook-multitool: all notes not loaded', error);
+		return { notes: [], more: false };
+	}
+	if (all.length > limit) more = true;
+	return { notes: sortNotes(all.slice(0, limit).filter(n => n && !n.deleted_time), sort.field, sort.reverse), more };
+}
